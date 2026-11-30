@@ -439,6 +439,30 @@ def test_study_mode_each_identifier_opens_its_own_playlist():
             assert seen == set(cases), (obs, seen)                 # uniquement les cas de son jeu
 
 
+def test_reread_identifier_gg_r_keeps_gg_session_intact():
+    """Relecture du 30/11/2026 : GG_R ouvre son propre jeu (un cas) ; la passation complète de GG reste intacte."""
+    sets = {"JB": ["C1__ICA_1", "J1__ICA_1"], "GG": ["C1__ICA_1", "G1__ICA_1"], "VL": ["C1__ICA_1", "V1__ICA_1"],
+            "GG_R": ["C1__ICA_1"]}
+    with StudyWorkdir(sets) as w:
+        at = started_app("GG")
+        answer(at, 0)
+        answer(at, 0)
+        assert any("Merci" in t.value for t in at.title)
+        gg_before = [r for r in w.rows() if r["observateur"] == "GG"]
+        at = started_app("gg_r")                                   # casse ignorée
+        assert any("relecture" in c.value for c in at.sidebar.caption), [c.value for c in at.sidebar.caption]
+        assert "Cas 1 / 1" in phase(at)
+        answer(at, 0)
+        assert any("Merci" in t.value for t in at.title)
+        rows = w.rows()
+        assert [r for r in rows if r["observateur"] == "GG"] == gg_before          # GG inchangé
+        seen = {Path(r["segmentation"]).name.split(".")[0].replace("_blebs", "") for r in rows
+                if r["observateur"] == "GG_R"}
+        assert seen == {"C1__ICA_1"}, seen
+        res = w.root / "sorties" / "resultats"
+        assert len(list(res.glob("resultats_GG_R_*.csv"))) == 1 and len(list(res.glob("resultats_GG_2*.csv"))) == 1
+
+
 def test_free_identifier_gets_random_cases_stored_apart():
     """Identifiant libre (20/11/2026), sans playlist des éligibles : tirage parmi les cas de l'étude, résultats à part."""
     sets = {"JB": ["C1__ICA_1", "J1__ICA_1"], "GG": ["C1__ICA_1", "G1__ICA_1"], "VL": ["C1__ICA_1", "V1__ICA_1"]}

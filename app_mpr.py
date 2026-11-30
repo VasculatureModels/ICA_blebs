@@ -118,6 +118,9 @@ OBSERVERS = {
     "JB": ("Julien Boucherit", "playlist_JB.txt"),
     "GG": ("Guillaume Geffroy", "playlist_GG.txt"),
     "VL": ("Vincent L'Allinec", "playlist_VL.txt"),
+    # Relecture du 30/11/2026 : GG relit RCAN_01_010 (erreur de saisie signalée sur sa première lecture). Identifiant
+    # distinct pour que cette session d'un seul cas ne remplace pas la passation complète de GG.
+    "GG_R": ("Guillaume Geffroy (relecture)", "playlist_GG_R.txt"),
 }
 PLAYLIST_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_PLAYLIST_DIR", str(BASE_DIR)))))
 # Identifiants hors étude, en mode étude (décision du 20/11/2026), FREE_N_CASES cas tirés au hasard :
@@ -474,7 +477,8 @@ def free_source(observer: str) -> list[Path]:
         return [GLOBAL_PLAYLIST]
     if FREE_PLAYLIST.is_file():
         return [FREE_PLAYLIST]
-    return [PLAYLIST_DIR / fname for _, fname in OBSERVERS.values()]
+    # playlists existantes seulement : la relecture GG_R (30/11/2026) n'ajoute aucun cas et peut manquer ailleurs
+    return [PLAYLIST_DIR / fname for _, fname in OBSERVERS.values() if (PLAYLIST_DIR / fname).is_file()]
 
 
 def free_source_label(observer: str) -> str:

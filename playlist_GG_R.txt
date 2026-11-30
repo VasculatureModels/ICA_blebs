@@ -1,0 +1,5 @@
+# Relecture GG (Guillaume Geffroy), 30/11/2026 : un seul cas, RCAN_01_010 (cas commun), relu après une erreur de
+# saisie signalée sur la première lecture. Mêmes fichiers que dans playlist_GG.txt (phase 1 puis phase 2).
+# Ne pas modifier.
+images/RCAN_01_010_S_0.4__ICA_1.nii.gz ; images/RCAN_01_010_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_010_S_0.4__ICA_1.nii.gz ; images/RCAN_01_010_S_0.4__ICA_1_blebs.seg.nii.gz
