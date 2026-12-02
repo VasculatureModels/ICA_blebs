@@ -16,11 +16,11 @@ After phase 2, the application automatically proceeds to the next case (the fina
 
 Each observer has a unique identifier and an associated playlist (a set of 50 cases: 20 cases shared by all three observers to measure inter-observer agreement, and 30 observer-specific cases; decision made on November 20, 2026, using the `tirer_jeux` v1.1.0 script):
 
-| ID | Observer | Playlist |
-|---|---|---|
-| `JB` | Julien Boucherit | `playlist_JB.txt` |
-| `GG` | Guillaume Geffroy | `playlist_GG.txt` |
-| `VL` | Vincent L'Allinec | `playlist_VL.txt` |
+| ID |  Playlist |
+|---|---|
+| `JB` |  `playlist_JB.txt` |
+| `GG` |  `playlist_GG.txt` |
+| `VL` |  `playlist_VL.txt` |
 
 The three datasets are sampled from the **144 eligible cases** listed in `playlist_eligibles.txt`: the 146 cases included in the study playlist dated November 17, 2026, minus the 2 cases excluded in `cas_exclus.txt`. A total of 110 cases are selected (20 shared cases + 3 × 30 observer-specific cases), while the remaining 34 are not selected.
 
