@@ -1,226 +1,185 @@
-# ICA_blebs — validation de la segmentation des blebs
+# ICA_blebs — Bleb segmentation validation
 
-Auteurs : Fakhrielddine Bader, Florent Autrusseau.
+Authors: Fakhrielddine Bader, Florent Autrusseau.
 
-Application Streamlit pour faire évaluer des anévrismes intracrâniens par des observateurs, dans un viewer de type
-PACS : trois coupes (axiale, coronale, sagittale) sur l'image en niveaux de gris, et une vue 3D.
+A Streamlit application designed to allow observers to assess intracranial aneurysms using a PACS-like viewer, featuring three orthogonal views (axial, coronal, and sagittal) of the grayscale image, along with a 3D view.
 
-Chaque cas se déroule en deux phases :
+Each case is reviewed in two phases:
 
-1. **Comptage** : l'observateur voit l'image, les artères et l'anévrisme, et donne le nombre de blebs. La question
-   est posée dans le panneau gauche du viewer (bloc « Évaluation »), à côté des images.
-2. **Segmentation** : il voit les blebs pré-segmentés (un label et une couleur par bleb) et les corrige au pinceau
-   ou à la gomme, directement sur les voxels. Sans choix, un bleb est gardé tel quel ; il peut être retouché
-   (« Retoucher ») ou supprimé (« Supprimer »), et un bleb manquant peut être ajouté (« + Nouveau bleb »).
+1.  **Counting:** The observer is presented with the image, the arteries, and the aneurysm, and is asked to report the number of blebs. The question is displayed in the left-hand panel of the viewer (under the "Assessment" section), alongside the images.
 
-Après la phase 2, on passe directement au cas suivant (l'aperçu final, « phase 3 », a été retiré le 19/11/2026).
+2.  **Segmentation:** The observer is shown pre-segmented blebs (each bleb assigned a unique label and color) and can correct them directly at the voxel level using brush or eraser tools. If no changes are made, the original segmentation is retained. Each bleb can be edited ("Edit") or removed ("Delete"), and missing blebs can be added ("+ New bleb").
 
-## Étude des observateurs : un jeu par identifiant
+After phase 2, the application automatically proceeds to the next case (the final preview, formerly referred to as "phase 3", was removed on November 19, 2026).
 
-Chaque observateur a son identifiant et sa playlist (jeu de 50 cas : 20 cas communs aux trois observateurs, pour
-mesurer leur accord, et 30 cas propres ; décision du 20/11/2026, tirage `tirer_jeux` v1.1.0) :
+## Observer Study: One Dataset per Observer ID
 
-| Identifiant | Observateur | Playlist |
+Each observer has a unique identifier and an associated playlist (a set of 50 cases: 20 cases shared by all three observers to measure inter-observer agreement, and 30 observer-specific cases; decision made on November 20, 2026, using the `tirer_jeux` v1.1.0 script):
+
+| ID | Observer | Playlist |
 |---|---|---|
 | `JB` | Julien Boucherit | `playlist_JB.txt` |
 | `GG` | Guillaume Geffroy | `playlist_GG.txt` |
 | `VL` | Vincent L'Allinec | `playlist_VL.txt` |
 
-Les trois jeux sont tirés parmi les **144 cas éligibles** de `playlist_eligibles.txt` : les 146 cas de la playlist
-de l'étude du 17/11/2026, moins les 2 cas exclus de `cas_exclus.txt`. 110 cas sont tirés (20 communs + 3 × 30 propres),
-34 ne le sont pas.
+The three datasets are sampled from the **144 eligible cases** listed in `playlist_eligibles.txt`: the 146 cases included in the study playlist dated November 17, 2026, minus the 2 cases excluded in `cas_exclus.txt`. A total of 110 cases are selected (20 shared cases + 3 × 30 observer-specific cases), while the remaining 34 are not selected.
 
-Les découpes (images et segmentations) sont dans `images/`, à côté de `app_mpr.py`.
-L'observateur lance l'application **sans argument**, saisit son identifiant (majuscules ou minuscules) et clique
-« Démarrer le test » : sa playlist s'ouvre.
+The image and segmentation data are stored in the `images/` directory, alongside `app_mpr.py`.
 
-Identifiants hors étude (même lancement, sans argument) : 50 cas tirés au hasard, réponses enregistrées **à part**
-(`notes_libres.csv` et `resultats/libres/`, aussi dans la sauvegarde distante sous `libres/`), jamais mélangées aux
-passations de l'étude. Un bandeau « Identifiant hors étude » indique d'où viennent les cas.
+Observers launch the application **without any command-line arguments**, enter their identifier (uppercase or lowercase), and click "Start Test" to load their assigned playlist.
 
-| Identifiant | Cas tirés parmi | Playlist source |
+**IDs not included in the study:** When the application is launched in the same way (without arguments), 50 randomly selected cases are provided. Responses are stored separately (`notes_libres.csv` and `resultats/libres/`, also included in the remote backup under `libres/`) and are never mixed with the study assessment data. A banner labeled "ID not included in the study" indicates that the cases are drawn from this separate pool.
+
+| Identifier | Cases sampled from | Source playlist |
 |---|---|---|
-| `JB`, `GG`, `VL` (étude) | les éligibles : 50 cas = 20 communs + 30 propres (tirage fixe) | `playlist_JB/GG/VL.txt` |
-| `GLOB`, `glob`, `GLOB-…` | toute la cohorte, éligibles et non éligibles | `playlist_globale.txt` |
-| tout autre identifiant (`TEST`, `LOUISE`…) | les cas éligibles | `playlist_eligibles.txt` |
+| `JB`, `GG`, `VL` (study) | Eligible cases: 50 cases = 20 shared + 30 observer-specific (fixed sampling) | `playlist_JB/GG/VL.txt` |
+| `GLOB`, `glob`, `GLOB-…` | The entire cohort, including both eligible and non-eligible cases | `playlist_globale.txt` |
+| Any other identifier (`TEST`, `LOUISE`, etc.) | Eligible cases | `playlist_eligibles.txt` |
 
-Le tirage dépend de l'identifiant : le même identifiant retrouve toujours les mêmes cas (la reprise fonctionne), un
-autre identifiant (`GLOB-2`, `TEST-2`…) donne un autre tirage ; l'ordre est mélangé à chaque passation. Sans
-`playlist_eligibles.txt`, un identifiant libre tire parmi les cas des trois playlists de l'étude ; sans
-`playlist_globale.txt`, `GLOB` est refusé. Variables : `BLEB_FREE_N_CASES` (50), `BLEB_FREE_PLAYLIST`,
-`BLEB_GLOBAL_PLAYLIST`.
+Case selection is deterministic and depends on the identifier: entering the same identifier always retrieves the same cases (allowing the assessment to be resumed), while a different identifier (`GLOB-2`, `TEST-2`, etc.) generates a different selection. The case order is shuffled for each assessment session.
 
-Cas exclus de l'étude : `cas_exclus.txt` (cas, motif, date). Ils ne sont pas dans `playlist_eligibles.txt`, donc
-ni dans le tirage des jeux ni dans celui des identifiants libres ; ils restent dans `playlist_globale.txt`.
+If `playlist_eligibles.txt` is missing, a free-access identifier draws cases from the three study playlists. If `playlist_globale.txt` is missing, the `GLOB` identifier is rejected.
+
+Environment variables: `BLEB_FREE_N_CASES` (50), `BLEB_FREE_PLAYLIST`, `BLEB_GLOBAL_PLAYLIST`.
+
+**Cases excluded from the study:** Listed in `cas_exclus.txt` (case, reason, date). These cases are not included in `playlist_eligibles.txt` and are therefore excluded from both the study datasets and the free-access identifier selections. However, they remain included in `playlist_globale.txt`.
 
 ```bash
 uv run streamlit run app_mpr.py
 ```
 
-Les playlists sont lues dans le dossier de `app_mpr.py`, ou dans `BLEB_PLAYLIST_DIR`. Les trois jeux sont produits
-par `outils/tirer_jeux.py` (v1.1.0, graine 20261119 ; voir l'en-tête du script). Pour refaire le tirage à
-l'identique, dans un dossier de sortie neuf :
+Playlists are read from the directory containing `app_mpr.py`, or from the directory specified by `BLEB_PLAYLIST_DIR`.
+
+The three study datasets are generated using `outils/tirer_jeux.py` (v1.1.0, random seed 20261119; see the script header). To reproduce the exact same selection, use a new output directory and run:
 
 ```bash
 uv run python outils/tirer_jeux.py --playlist-etude playlist_eligibles.txt \
     --manifeste <crops_manifest.csv des découpes> --calibration <analyses_calibration.txt> --sortie <dossier_neuf>
 ```
 
-L'outil écrit aussi `tirage_jeux.csv` (groupe de chaque cas) et `tirage_jeux.json` (graine, effectifs, empreintes des
-entrées). Ces deux fichiers et le manifeste des découpes (`crops_manifest.csv`, qui contient le nombre de blebs
-pré-segmentés) ne vont **ni dans le dépôt, qui est public, ni chez les observateurs**.
+The tool also generates `tirage_jeux.csv` (recording the group assigned to each case) and `tirage_jeux.json` (containing the random seed, sample sizes, and input file fingerprints).
 
-Exclure un cas : l'ajouter à `cas_exclus.txt` (cas ; motif ; décision), le retirer de `playlist_eligibles.txt`,
-puis refaire le tirage et remplacer les trois jeux, **avant la première passation de l'étude** (jamais pendant).
-Seul motif retenu à ce jour : segmentation de l'anévrisme médiocre. Une pré-segmentation des blebs défaillante
-n'est pas un motif d'exclusion : c'est ce que l'étude évalue.
+These two files, along with the crop manifest (`crops_manifest.csv`, which contains the number of pre-segmented blebs), must **not** be included in the public repository or shared with the observers.
 
-## Installation et lancement
+**Excluding a case:** Add it to `cas_exclus.txt` (case; reason; decision), remove it from `playlist_eligibles.txt`, then regenerate the selection and replace all three study playlists **before the first study assessment session** (never during the study).
 
-Avec [uv](https://docs.astral.sh/uv/getting-started/installation/) :
+The only exclusion criterion currently retained is poor aneurysm segmentation quality. Poor bleb pre-segmentation is not a reason for exclusion, as this is precisely what the study aims to evaluate.
+
+## Installation and Launch
+
+Using [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 uv sync
-uv run streamlit run app_mpr.py                      # étude : identifiant JB, GG ou VL -> sa playlist
-uv run streamlit run app_mpr.py -- ma_playlist.txt   # mode libre : tout identifiant, playlist donnée
+uv run streamlit run app_mpr.py                      # study: ID JB, GG or VL -> assigned playlist
+uv run streamlit run app_mpr.py -- my_playlist.txt   # free mode: any ID, specified playlist
 ```
 
-Pour une annotation de calibration où chaque bleb pré-segmenté doit être vu, `BLEB_SKIP_PHASE2=0` garde la
-phase 2 même après « 0 bleb » en phase 1 (par défaut, la phase 2 est sautée, comme dans l'étude) :
+For calibration annotations where every pre-segmented bleb must be displayed, setting `BLEB_SKIP_PHASE2=0` ensures that phase 2 is still shown even when "0 blebs" is reported in phase 1 (by default, phase 2 is skipped, as in the study):
 
 ```bash
-BLEB_SKIP_PHASE2=0 uv run streamlit run app_mpr.py -- ma_playlist.txt
+BLEB_SKIP_PHASE2=0 uv run streamlit run app_mpr.py -- my_playlist.txt
 ```
 
-Pour écrire les réponses ailleurs que dans le dossier du dépôt :
+To save the annotation results outside the repository directory:
 
 ```bash
-BLEB_OUTPUT_DIR=~/mes_sorties uv run streamlit run app_mpr.py -- ma_playlist.txt
+BLEB_OUTPUT_DIR=~/my_outputs uv run streamlit run app_mpr.py -- my_playlist.txt
 ```
 
-Sans uv : `pip install -r requirements.txt`, puis `streamlit run app_mpr.py`.
+Alternatively, without uv: run `pip install -r requirements.txt`, then `streamlit run app_mpr.py`.
 
 ## Playlist
 
-Une entrée par ligne, au format `image ; segmentation`, et **deux lignes consécutives par cas** :
+One entry per line, using the format `image ; segmentation`, with **two consecutive lines per case**:
 
-```
+```text
 images/RCAN_01_167_S_0.4__ICA_1.nrrd ; images/RCAN_01_167_S_0.4__ICA_1.seg.nrrd
 images/RCAN_01_167_S_0.4__ICA_1.nrrd ; images/RCAN_01_167_S_0.4__ICA_1_blebs.seg.nrrd
 ```
 
-- 1re ligne (phase 1) : artères = 1, anévrisme = 2 ;
-- 2e ligne (phase 2) : les mêmes, plus un label par bleb (3, 4, 5…).
+- First line (phase 1): arteries = 1, aneurysm = 2.
+- Second line (phase 2): same labels, plus one label per bleb (3, 4, 5, etc.).
 
-Les fichiers peuvent être en NRRD ou en NIfTI. L'image et la segmentation doivent avoir la même grille.
+Files can be in either NRRD or NIfTI format. The image and segmentation must share the same voxel grid.
 
-## Déroulement d'une passation
+## Assessment Procedure
 
-- **Tout se fait dans le panneau gauche du viewer.** Le bloc « Évaluation » contient la question de la phase 1,
-  les choix par bleb de la phase 2 et le bouton « Enregistrer ». Rien n'est affiché sous le viewer ; un message
-  éventuel (choix refusé, erreur d'export) apparaît en haut de la page.
-- **Plein écran.** Bouton « Plein écran », ou double-clic sur le panneau gauche (hors boutons et réglages) ; un
-  nouveau double-clic en sort. Il est conservé d'une image à l'autre, dans les deux phases.
-- **Nom du patient.** Il n'est jamais affiché (évaluation en aveugle), ni en phase 1 ni en phase 2.
-- **Phase 1.** Pas de rangée d'outils dans le panneau (seule la navigation est possible : réticule, défilement,
-  zoom, fenêtrage, rotation 3D).
-- **Ordre aléatoire.** Les cas sont mélangés pour chaque passation ; la phase 1 d'un cas précède toujours sa phase 2.
-- **Pas de retour en arrière.** Une réponse enregistrée n'est plus modifiable : on avance toujours.
-- **« 0 bleb » en phase 1.** La phase 2 du cas est ignorée, et un NIfTI sans aucun bleb est enregistré comme résultat.
-- **Phase 2 guidée.** Seuls les blebs réellement pré-segmentés sont listés, chacun avec deux boutons :
-  - sans choix, le bleb est **gardé** tel quel ;
-  - « **Retoucher** » affiche le pinceau et la gomme pour ce bleb seul (taille 1 mm par défaut, réglable). Le
-    pinceau l'étend sur l'anévrisme, jamais sur un autre bleb ; la gomme rend ses voxels à l'anévrisme ;
-  - « **Supprimer** » : le bleb est rendu tout de suite à l'anévrisme, on le voit disparaître et son nom est
-    barré ; un second clic sur « Supprimer » le rétablit ;
-  - un second clic sur un choix l'annule ; quitter « Retoucher » annule les retouches de ce bleb.
+- **All interactions take place in the viewer's left-hand panel.** The "Assessment" section contains the phase 1 question, the phase 2 options for each bleb, and the "Save" button. Nothing is displayed below the viewer; any notification (e.g. rejected selection or export error) appears at the top of the page.
+- **Full-screen mode.** Use the "Full Screen" button or double-click the left-hand panel (outside buttons and controls) to enter full-screen mode. Double-click again to exit. Full-screen mode is maintained when moving from one image to another, across both phases.
+- **Patient name.** Never displayed (blinded assessment), in either phase 1 or phase 2.
+- **Phase 1.** No toolbar is displayed in the panel. Only navigation tools are available: crosshair, scrolling, zoom, window/level adjustment, and 3D rotation.
+- **Randomized order.** Cases are shuffled for each assessment session; phase 1 of a given case is always followed by its phase 2.
+- **No going back.** Once a response has been saved, it can no longer be modified. The assessment always moves forward.
+- **"0 blebs" in phase 1.** Phase 2 is skipped for that case, and a NIfTI file containing no blebs is saved as the result.
+- **Guided phase 2.** Only the blebs that were actually pre-segmented are listed, each with two buttons:
+  - If no option is selected, the bleb is **kept** as originally segmented.
+  - **"Edit"** displays the brush and eraser tools for that bleb only (default brush size: 1 mm, adjustable). The brush expands the bleb within the aneurysm, never overlapping another bleb; the eraser returns its voxels to the aneurysm label.
+  - **"Delete"** immediately returns the bleb to the aneurysm label. The bleb disappears from view and its name is struck through. Clicking "Delete" a second time restores it.
+  - Clicking a selected option a second time cancels it. Exiting "Edit" discards any modifications made to that bleb.
 
-  « + Nouveau bleb » ajoute un bleb manquant, avec « Dessiner » et « Supprimer ». « Supprimer » retire tout de
-  suite ce bleb en entier ; pour en faire un autre, on reclique sur « + Nouveau bleb ». Un bleb ajouté laissé
-  vide (jamais dessiné, ou trait hors de l'anévrisme) bloque l'enregistrement, avec un message. La partie « Affichage »
-  (opacité, contraste, plein écran) est ouverte en phase 1 et repliée en phase 2 ; un clic sur son titre l'ouvre.
-- **Annuler et réinitialiser.** « Annuler » (Ctrl+Z) défait le dernier coup de pinceau ou de gomme, un trait à
-  la fois. « Réinitialiser ce bleb » remet le bleb en cours dans son état d'origine, sans toucher aux autres.
-- **Contrôles avant l'enregistrement (phase 2)**, affichés dans le panneau au-dessus du bouton : « Retoucher »
-  sans aucune retouche bloque l'enregistrement ; un nombre de blebs différent de celui compté en phase 1 demande
-  un second clic de confirmation.
-- **Reprise.** Si la page est rechargée ou le navigateur fermé, l'observateur saisit le même identifiant et clique
-  « Reprendre le test » : la passation reprend là où elle s'était arrêtée, dans le même ordre. Seules les réponses
-  validées par « Enregistrer » sont conservées ; une correction en cours, non enregistrée, est perdue.
+  **"+ New bleb"** adds a missing bleb, with "Draw" and "Delete" options. "Delete" immediately removes the entire added bleb; to create another one, click "+ New bleb" again. An added bleb left empty (never drawn, or with a brush stroke outside the aneurysm) prevents the assessment from being saved and triggers a warning.
 
-## Sorties
+  The "Display" section (opacity, contrast, full-screen mode) is expanded in phase 1 and collapsed in phase 2. Clicking its title expands it.
+- **Undo and reset.** "Undo" (Ctrl+Z) reverses the most recent brush or eraser stroke, one stroke at a time. "Reset this bleb" restores the current bleb to its original state without affecting the others.
+- **Pre-save validation (phase 2).** Validation messages are displayed in the panel above the Save button. Selecting "Edit" without making any modifications prevents saving. If the final number of blebs differs from the number reported in phase 1, a second click is required to confirm.
+- **Resuming an assessment.** If the page is reloaded or the browser is closed, the observer can enter the same identifier and click "Resume Test" to continue from where they left off, in the same case order. Only responses confirmed using "Save" are retained; any ongoing, unsaved corrections are lost.
 
-- `notes_observateurs.csv` : une ligne par réponse, ajoutée à chaque « Enregistrer ». La colonne `verdict_blebs`
-  contient la décision par bleb : `garde`, `retouche`, `supprime` pour un bleb pré-segmenté, `ajoute` pour un
-  bleb ajouté, par exemple `3:garde; 4:supprime; 5:ajoute` (3 = Bleb 1, 4 = Bleb 2…). La colonne
-  `nb_blebs_final` donne le nombre de blebs de la segmentation enregistrée en phase 2 ; elle se compare au
-  `nb_blebs` de la phase 1 du même cas.
-- `resultats/resultats_<observateur>_<session>.csv` : récapitulatif écrit à la fin du test.
-- Identifiants libres : mêmes fichiers, dans `notes_libres.csv` et `resultats/libres/`.
-- `resultats/corrections_<observateur>_<session>/*_corrige.nii.gz` : segmentation corrigée, dans l'orientation et
-  l'espace du fichier d'origine. Écrite pour chaque cas : après la phase 2 (la pré-segmentation elle-même si
-  rien n'a été modifié), ou après « 0 bleb » (segmentation sans bleb).
+## Output Files
 
-## Contenu
+- `notes_observateurs.csv`: one row per response, appended each time "Save" is clicked. The `verdict_blebs` column records the decision for each bleb: `garde`, `retouche`, or `supprime` for a pre-segmented bleb, and `ajoute` for a newly added bleb. For example: `3:garde; 4:supprime; 5:ajoute` (3 = Bleb 1, 4 = Bleb 2, etc.). The `nb_blebs_final` column records the number of blebs in the final segmentation saved during phase 2; this can be compared with the `nb_blebs` value recorded in phase 1 for the same case.
+- `resultats/resultats_<observateur>_<session>.csv`: summary file generated at the end of the assessment.
+- **Free-access identifiers:** The same files are generated in `notes_libres.csv` and `resultats/libres/`.
+- `resultats/corrections_<observateur>_<session>/*_corrige.nii.gz`: corrected segmentation, preserving the orientation and coordinate space of the original file. One file is generated for each case: after phase 2 (the original pre-segmentation if no changes were made), or after a "0 blebs" response (segmentation without any blebs).
+- 
+## Contents
 
-| Fichier | Rôle |
+| File | Purpose |
 |---|---|
-| `app_mpr.py` | application Streamlit (protocole, enregistrement des réponses) |
-| `mpr_utils.py` | lecture des volumes, réorientation, export NIfTI |
-| `mpr_viewer/` | viewer MPR et 3D (composant Streamlit) |
-| `tests/test_app_mpr.py` | tests sur volumes synthétiques : `python tests/test_app_mpr.py` |
-| `tests/viewer/` | tests du viewer dans un vrai navigateur (Playwright) : `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py` ; prérequis dans `tests/viewer/banc.py` |
-| `playlist_JB.txt`, `playlist_GG.txt`, `playlist_VL.txt` | jeux de l'étude (un par observateur, 50 cas) |
-| `playlist_eligibles.txt` | les 144 cas éligibles : entrée du tirage des jeux, et source des identifiants libres |
-| `playlist_globale.txt` | toute la cohorte (identifiants `GLOB…`) ; ajoutée avec l'export de toute la cohorte |
-| `cas_exclus.txt` | cas exclus de l'étude, avec motif et décision |
-| `images/` | découpes : image, segmentation (artères, anévrisme) et pré-segmentation des blebs de chaque cas |
-| `outils/tirer_jeux.py` | tirage des jeux ; tests : `python tests/test_tirer_jeux.py` |
-| `outils/verifier_sorties.py` | vérification des sorties d'une passation |
-| `pyproject.toml`, `requirements.txt` | environnement (uv ou pip) ; Streamlit Cloud utilise `requirements.txt` |
+| `app_mpr.py` | Streamlit application (protocol and response recording) |
+| `mpr_utils.py` | Volume loading, reorientation, and NIfTI export |
+| `mpr_viewer/` | MPR and 3D viewer (Streamlit component) |
+| `tests/test_app_mpr.py` | Tests using synthetic volumes: `python tests/test_app_mpr.py` |
+| `tests/viewer/` | Viewer tests in a real browser (Playwright): `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py`; prerequisites described in `tests/viewer/banc.py` |
+| `playlist_JB.txt`, `playlist_GG.txt`, `playlist_VL.txt` | Study datasets (one per observer, 50 cases each) |
+| `playlist_eligibles.txt` | The 144 eligible cases: input for study dataset generation and source for free-access identifiers |
+| `playlist_globale.txt` | Entire cohort (for `GLOB…` identifiers); added with the export of the full cohort |
+| `cas_exclus.txt` | Cases excluded from the study, with reasons and decisions |
+| `images/` | Cropped data: image, segmentation (arteries and aneurysm), and bleb pre-segmentation for each case |
+| `outils/tirer_jeux.py` | Study dataset generation; tests: `python tests/test_tirer_jeux.py` |
+| `outils/verifier_sorties.py` | Validation of assessment output files |
+| `pyproject.toml`, `requirements.txt` | Environment configuration (uv or pip); Streamlit Cloud uses `requirements.txt` |
 
-## Vérifier ce qu'une passation a enregistré
+## Verifying Recorded Assessment Results
 
-`outils/verifier_sorties.py` relit, sans rien modifier, le CSV, chaque NIfTI résultat et la pré-segmentation
-d'origine, puis contrôle cas par cas : fichier présent, grille identique, rien de modifié hors de l'anévrisme,
-« 0 bleb » sans bleb, décisions cohérentes avec le fichier (`garde` identique, `retouche` modifié, `supprime`
-rendu à l'anévrisme, `ajoute` pour tout bleb nouveau), et nombres du CSV identiques à ceux des fichiers.
+`outils/verifier_sorties.py` reads the CSV file, each output NIfTI file, and the original pre-segmentation without modifying anything. It then performs case-by-case checks, including: file existence, identical voxel grids, no modifications outside the aneurysm, no blebs in cases reported as "0 blebs", consistency between the recorded decisions and the output files (`garde`: unchanged; `retouche`: modified; `supprime`: returned to the aneurysm label; `ajoute`: any newly added bleb), and consistency between the CSV counts and the actual files.
 
 ```bash
 uv run python outils/verifier_sorties.py --sorties ~/mes_sorties --observateur mon_identifiant
 ```
 
-Test de bout en bout (passation complète simulée, puis fichiers altérés exprès) :
+End-to-end test (simulates a complete assessment, then deliberately modifies the output files):
+
 `uv run python tests/test_verifier_sorties.py`.
 
-## Déploiement sur Streamlit Community Cloud
+## Deployment on Streamlit Community Cloud
 
-Community Cloud n'utilise qu'un seul fichier de dépendances. Le dépôt n'a pas de `uv.lock` : c'est donc
-`requirements.txt` qui définit l'environnement de l'application déployée. Le disque de Community Cloud est
-éphémère : les résultats sont envoyés à chaque « Enregistrer » vers la sauvegarde distante (UNCloud), configurée dans
-les secrets de l'application (`.streamlit/secrets.toml` en local, jamais dans le dépôt).
+Community Cloud uses a single dependency file. Since the repository does not include a `uv.lock` file, `requirements.txt` defines the environment used by the deployed application.
 
-## Historique
+Community Cloud storage is ephemeral: results are uploaded after every click on "Save" to the remote backup (UNCloud), configured through the application secrets (`.streamlit/secrets.toml` locally; this file must never be committed to the repository).
 
-- Version d'origine (viewer MPR, pinceau et gomme sur les voxels, export NIfTI, ordre aléatoire) : Florent Autrusseau.
-- 16/11/2026, Fakhrielddine Bader : reprise d'une passation interrompue, identifiant de passation unique, bouton de
-  démarrage masqué pendant le test, NIfTI sans bleb après « 0 bleb », tests, environnement uv, ce README ;
-  verdict obligatoire par bleb en phase 2 et colonne `verdict_blebs`.
-- 17/11/2026, Fakhrielddine Bader : évaluation dans le panneau du viewer, phase 2 guidée, aperçu final (phase 3),
-  vérificateur des sorties ; demandes de Florent Autrusseau : plus de bouton « Correct », « Retoucher » et
-  « Supprimer », pinceau à 1 mm, suppression d'un bleb ajouté, double-clic pour le plein écran.
-- 19/11/2026, Fakhrielddine Bader : étude des observateurs — un jeu par identifiant (`JB`, `GG`, `VL` ; 60 cas dont
-  20 communs), outil de tirage `outils/tirer_jeux.py` ; nom du patient jamais affiché ; plus de rangée d'outils en
-  phase 1 ; aperçu final (phase 3) retiré ; données, réponses de test et scripts annexes retirés du dépôt.
-- 20/11/2026, Fakhrielddine Bader, retours des tests (Louise, Laurence, Adrien, Florent Autrusseau) :
-  - bug corrigé : revenir sur un bleb déjà retouché (« Retoucher » après être passé à un autre bleb) effaçait ses
-    retouches ; elles sont maintenant conservées, et un choix qui efface des retouches (annuler « Retoucher »,
-    « Supprimer ») demande un second clic ;
-  - réticule de navigation blanc en tirets (il se confondait avec un bleb jaune) ;
-  - progression (« Cas 12 / 50 — phase 2/2 ») dans le panneau du viewer : visible aussi en plein écran ;
-  - Shift + déplacement de la souris : le réticule suit la souris et les trois vues se synchronisent (comme dans Slicer) ;
-  - identifiants hors étude : 50 cas tirés au hasard parmi les éligibles (identifiant libre) ou parmi toute la
-    cohorte (`GLOB…`), résultats à part ;
-  - 2 cas exclus (segmentation de l'anévrisme médiocre, `cas_exclus.txt`) ; `playlist_eligibles.txt` (144 cas) ;
-  - jeux de 50 cas (20 communs + 30 propres), `tirer_jeux` v1.1.0, tirés sur les 144 éligibles ; 5 cas tirés
-    ajoutés dans `images/` ; tests du viewer dans un navigateur.
+## Version History
+
+- **Original version** (MPR viewer, voxel-level brush and eraser tools, NIfTI export, randomized case order): Florent Autrusseau.
+- **November 16, 2026 – Fakhrielddine Bader:** Added recovery of interrupted assessment sessions, unique session identifiers, hiding the start button during an assessment, NIfTI export without blebs after a "0 blebs" response, tests, uv environment, and this README; mandatory per-bleb decisions in phase 2 and the `verdict_blebs` column.
+- **November 17, 2026 – Fakhrielddine Bader:** Moved assessment controls into the viewer panel; introduced guided phase 2, final preview (phase 3), and output validation script. At Florent Autrusseau's request: removed the "Correct" button and introduced "Edit" and "Delete", set the default brush size to 1 mm, added deletion of newly created blebs, and enabled double-click to enter full-screen mode.
+- **November 19, 2026 – Fakhrielddine Bader:** Introduced the observer study, with one dataset per identifier (`JB`, `GG`, `VL`; 60 cases each, including 20 shared cases); added the dataset generation script `outils/tirer_jeux.py`; ensured that patient names are never displayed; removed the toolbar from phase 1; removed the final preview (phase 3); removed data, test responses, and auxiliary scripts from the repository.
+- **November 20, 2026 – Fakhrielddine Bader:** Updates following testing and feedback from Louise, Laurence, Adrien, and Florent Autrusseau:
+  - Fixed a bug where returning to a previously edited bleb ("Edit" after selecting another bleb) erased its modifications. Edits are now preserved, and any action that discards existing modifications (cancelling "Edit" or selecting "Delete") requires a second click for confirmation.
+  - Changed the navigation crosshair to white dashed lines (it previously blended in with yellow blebs).
+  - Added progress information ("Case 12 / 50 — phase 2/2") to the viewer panel, also visible in full-screen mode.
+  - Added Shift + mouse movement interaction: the crosshair follows the mouse and all three views remain synchronized (as in Slicer).
+  - Added free-access identifiers: 50 randomly selected cases from the eligible pool (free identifier) or from the entire cohort (`GLOB…`), with results stored separately.
+  - Excluded 2 cases due to poor aneurysm segmentation (`cas_exclus.txt`); introduced `playlist_eligibles.txt` (144 cases);
+  - Generated 50-case datasets (20 shared + 30 observer-specific) using tirer_jeux v1.1.0, sampled from the 144 eligible cases; added 5 selected cases to images/; introduced browser-based viewer tests.
+ 
