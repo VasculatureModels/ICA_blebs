@@ -60,6 +60,11 @@
       <div id="evalOpts"></div>
       <div id="evalHint" class="small"></div>
       <button id="evalAdd" style="width:100%; margin-top:6px; display:none">+ Nouveau bleb</button>
+      <div id="segBox" style="display:none; margin-top:8px">
+        <div class="vname" id="segName"></div>
+        <div class="row"><button id="segEdit">Corriger l'anévrisme / les artères</button></div>
+        <div id="segInfo" class="small" style="margin-top:2px"></div>
+      </div>
       <div id="evalMsg"></div>
       <button id="evalSave" disabled>💾 Enregistrer</button>
       <hr>
@@ -71,6 +76,7 @@
     </div>
     <div id="edit">
       <div id="toolTitle" class="vname" style="display:none"></div>
+      <div class="row wrap" id="segBrushes" style="display:none"></div>
       <label>Taille : <span id="sizeVal">1</span> mm <input id="size" type="range" min="0.5" max="20" step="0.5" value="1"></label>
       <!-- Pinceau sphérique retiré du panneau (16/11/2026) : le pinceau peint seulement dans la coupe affichée. -->
       <input id="sphere" type="checkbox" style="display:none">
@@ -133,7 +139,7 @@ function showMessage(t) { const m = $("msg"); m.textContent = t || ""; m.style.d
 
 // three.js : fichiers locaux (dossier du composant) puis CDN. La 3D est facultative : les coupes 2D marchent sans.
 const THREE_URLS = ["three.min.js", "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"];
-const ORBIT_URLS = ["OrbitControls.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"];
+// OrbitControls n'est plus chargé (02/12/2026) : la rotation 3D passe par createTrackball, plus bas.
 function loadScript(urls) {
   return new Promise((resolve, reject) => {
     let i = 0;
@@ -146,7 +152,79 @@ function loadScript(urls) {
   });
 }
 let libsPromise = null;
-function loadLibs() { if (!libsPromise) libsPromise = loadScript(THREE_URLS).then(() => loadScript(ORBIT_URLS)); return libsPromise; }
+function loadLibs() { if (!libsPromise) libsPromise = loadScript(THREE_URLS); return libsPromise; }
+
+// ---------------------------------------------------------------------------
+// Rotation libre de la vue 3D, comme dans Slicer (02/12/2026, Fakhrielddine Bader, Florent Autrusseau).
+// OrbitControls (three.js) borne l'angle polaire entre 0 et π : arrivée au-dessus ou au-dessous de l'objet, la rotation
+// verticale s'arrêtait (« blocage » signalé par F. Autrusseau). Ici, la caméra tourne autour de la cible par quaternions,
+// avec le calcul de TrackballControls sans inertie : il n'y a pas de pôle, donc pas de blocage.
+// buttons : bouton de la souris (0 gauche, 1 milieu, 2 droit) -> "rotate", "pan", "dolly" ou "none". La capture du
+// pointeur garantit la fin du geste même si la souris sort de la vue. onChange est appelé après chaque mouvement.
+function createTrackball(camera, dom, onChange) {
+  const c = { target: new THREE.Vector3(), buttons: { 0: "rotate", 1: "dolly", 2: "pan" },
+    rotateSpeed: 2.0, minDistance: 0, maxDistance: Infinity, dragging: false };
+  const eye = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), move = new THREE.Vector3(),
+    axis = new THREE.Vector3(), q = new THREE.Quaternion();
+  // dx, dy : déplacement de la souris en pixels (dy > 0 : vers le bas). L'objet suit la souris, dans toutes les
+  // directions et sans limite : la caméra et son « haut » tournent ensemble.
+  c.rotate = (dx, dy) => {
+    const w = Math.max(1, dom.clientWidth), mx = (2 * dx) / w, my = (-2 * dy) / w;   // unités de TrackballControls
+    const angle = Math.hypot(mx, my) * c.rotateSpeed;
+    if (!angle) return;
+    eye.subVectors(camera.position, c.target);
+    up.copy(camera.up).normalize();
+    side.crossVectors(up, eye).normalize();                  // droite de l'écran
+    move.copy(up).multiplyScalar(my).addScaledVector(side, mx);
+    axis.crossVectors(move, eye).normalize();
+    q.setFromAxisAngle(axis, angle);
+    eye.applyQuaternion(q); camera.up.applyQuaternion(q);
+    side.copy(eye).normalize();                              // « haut » gardé perpendiculaire à l'axe de vue (pas de dérive)
+    camera.up.addScaledVector(side, -camera.up.dot(side)).normalize();
+    camera.position.addVectors(c.target, eye); camera.lookAt(c.target);
+  };
+  c.pan = (dx, dy) => {                                      // l'objet suit la souris dans le plan de l'écran
+    eye.subVectors(camera.position, c.target);
+    const k = (2 * eye.length() * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, dom.clientHeight);
+    up.copy(camera.up).normalize();
+    side.crossVectors(up, eye).normalize();
+    move.copy(side).multiplyScalar(-dx * k).addScaledVector(up, dy * k);
+    camera.position.add(move); c.target.add(move);
+  };
+  c.dolly = (factor) => {                                    // factor > 1 : on s'éloigne
+    eye.subVectors(camera.position, c.target);
+    eye.setLength(Math.min(c.maxDistance, Math.max(c.minDistance, eye.length() * factor)));
+    camera.position.addVectors(c.target, eye);
+  };
+  let drag = null;
+  const onDown = (ev) => {
+    const action = c.buttons[ev.button];
+    if (drag || !action || action === "none") return;
+    drag = { action, x: ev.clientX, y: ev.clientY, id: ev.pointerId };
+    c.dragging = true;
+    ev.preventDefault();                                     // pas de défilement automatique (clic milieu) ni de sélection
+    try { dom.setPointerCapture(ev.pointerId); } catch (e) { /* ignoré */ }
+  };
+  const onMove = (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    if (!dx && !dy) return;
+    if (drag.action === "rotate") c.rotate(dx, dy);
+    else if (drag.action === "pan") c.pan(dx, dy);
+    else if (drag.action === "dolly") c.dolly(Math.exp(dy * 0.01));
+    onChange();
+  };
+  const onUp = (ev) => { if (drag && ev.pointerId === drag.id) { drag = null; c.dragging = false; } };
+  const onWheel = (ev) => { ev.preventDefault(); c.dolly(Math.exp(ev.deltaY * 0.0015)); onChange(); };
+  const noMenu = (ev) => ev.preventDefault();
+  const listeners = [["pointerdown", onDown], ["pointermove", onMove], ["pointerup", onUp], ["pointercancel", onUp],
+    ["lostpointercapture", onUp], ["wheel", onWheel, { passive: false }], ["contextmenu", noMenu]];
+  for (const [ev, fn, opt] of listeners) dom.addEventListener(ev, fn, opt);
+  dom.style.touchAction = "none";                            // tablette, stylet : le geste reste à la vue 3D
+  c.dispose = () => { for (const [ev, fn, opt] of listeners) dom.removeEventListener(ev, fn, opt); };
+  return c;
+}
 
 // ---------------------------------------------------------------------------
 let S = null, currentSceneId = null;
@@ -196,6 +274,11 @@ async function build(args) {
   // Mode guidé (phase 2 avec avis par bleb) : les outils n'apparaissent que pour le bleb en cours de correction.
   const guided = editable && !!args.verdict_blebs;
   let activeBleb = null;
+  // Correction de la segmentation initiale (02/12/2026, demande de Romain et de F. Autrusseau) : en phase 2, si l'appli
+  // l'autorise (args.seg_edit), un outil à part corrige l'anévrisme (label PARENT) et les artères (label ARTERY), sans
+  // jamais toucher un bleb. activeSeg : cet outil est ouvert (une seule correction à la fois : bleb OU segmentation).
+  const segEdit = guided && !!args.seg_edit, ARTERY = args.artery_label || 1, SEG = "seg";
+  let activeSeg = false, segLabel = PARENT;
 
   // --- état ---------------------------------------------------------------------------------------
   const cur = (args.center || [nx >> 1, ny >> 1, nz >> 1]).slice();
@@ -269,6 +352,12 @@ async function build(args) {
     if (guided) ids = activeBleb === null ? [] : [activeBleb];   // mode guidé : seulement le bleb en cours de correction
     const lines = ids.map((id) => (classes[id] ? classes[id].name : "Label " + id) + " : " + (curC[id] || 0) + " voxels (" +
       ((curC[id] || 0) * voxMm3).toFixed(1) + " mm³) — initial : " + (initCounts[id] || 0));
+    if (segEdit) {                       // bilan de la correction de l'anévrisme et des artères (voxels ajoutés / retirés)
+      const sc = MPR.segChanges(v, ARTERY), any = sc.anevrismeAjoutes + sc.anevrismeRetires + sc.arteresAjoutes + sc.arteresRetires;
+      const txt = any ? "Modifiée — anévrisme : +" + sc.anevrismeAjoutes + " / −" + sc.anevrismeRetires + " voxels ; artères : +" +
+        sc.arteresAjoutes + " / −" + sc.arteresRetires + " voxels." : "Inchangée.";
+      $("segInfo").textContent = txt;                          // affiché sous le bouton, outil ouvert ou fermé
+    }
     const b = classes[brushLabel];
     $("stats").style.whiteSpace = "pre-wrap";
     $("stats").textContent = (editable && b && !guided ? "Pinceau : " + b.name + " (label " + brushLabel + ")\n" : "") +
@@ -278,7 +367,7 @@ async function build(args) {
   // --- 3D (three.js, facultatif) ------------------------------------------------------------------------------------
   let three = null;
   function init3D() {
-    if (typeof THREE === "undefined" || typeof THREE.OrbitControls === "undefined") return;
+    if (typeof THREE === "undefined") return;
     const host = $("pane-3d");
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x111111);
     const center = new THREE.Vector3((v.nx * v.sx) / 2, (v.ny * v.sy) / 2, (v.nz * v.sz) / 2);
@@ -290,7 +379,8 @@ async function build(args) {
     renderer.setPixelRatio(window.devicePixelRatio || 1);
     host.appendChild(renderer.domElement);
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    const controls = createTrackball(camera, renderer.domElement, () => render3D());
+    controls.minDistance = diag * 0.02; controls.maxDistance = diag * 20;
     const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x222222, side: THREE.DoubleSide });
     const marker = new THREE.Mesh(new THREE.SphereGeometry(diag * 0.012, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     scene.add(marker);
@@ -298,17 +388,17 @@ async function build(args) {
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }));
     cursor.visible = false; cursor.raycast = () => {}; scene.add(cursor);
     three = { scene, camera, renderer, controls, material, marker, cursor, rc: new THREE.Raycaster(), ndc: new THREE.Vector2(),
-      mesh: null, center, diag, vlabels: null, index: null, tri: null, pending: false };
+      mesh: null, center, diag, vlabels: null, pending: false };
     const dom3 = renderer.domElement;
     on(dom3, "pointerdown", on3DDown); on(dom3, "pointermove", on3DMove); on(dom3, "pointerup", on3DUp);
     on(dom3, "pointercancel", on3DUp);
     on(dom3, "pointerleave", () => { if (!drag) { cursor.visible = false; render3D(); } });
-    const home = () => {   // vue depuis l'avant du patient : sa droite est à gauche de l'écran
+    const home = () => {   // vue depuis l'avant du patient : sa droite est à gauche de l'écran ; le haut du patient en haut
+      camera.up.set(0, 0, 1);
       camera.position.set(center.x + diag * 0.35, center.y + diag * 1.1, center.z + diag * 0.35);
-      controls.target.copy(center); camera.lookAt(center); controls.update(); render3D();
+      controls.target.copy(center); camera.lookAt(center); render3D();
     };
     three.home = home;
-    controls.addEventListener("change", () => render3D());
     home(); rebuild3D(); resize3D();
   }
   function resize3D() {
@@ -329,31 +419,34 @@ async function build(args) {
       col[3 * i] = rgb[0] / 255; col[3 * i + 1] = rgb[1] / 255; col[3 * i + 2] = rgb[2] / 255;
     }
     g.getAttribute("color").needsUpdate = true;
-    // triangles visibles : au moins un sommet d'un label visible
-    const vis = new Uint8Array(256); for (const id in classes) vis[id] = classes[id].visible ? 1 : 0;
-    const full = three.tri; let k = 0; const out = three.index.array;
-    for (let t = 0; t < full.length; t += 3) {
-      const a = full[t], b = full[t + 1], c = full[t + 2];
-      if (vis[vl[a]] || vis[vl[b]] || vis[vl[c]]) { out[k++] = a; out[k++] = b; out[k++] = c; }
-    }
-    g.setDrawRange(0, k); three.index.needsUpdate = true;
     render3D();
   }
+  // Visibilité de chaque label pour la 3D : un label sans classe reste visible.
+  function visibility256() {
+    const vis = new Uint8Array(256).fill(1);
+    for (const id in classes) vis[id] = classes[id].visible ? 1 : 0;
+    return vis;
+  }
+  // Surface des SEULES composantes visibles (02/12/2026, demande de Romain et de F. Autrusseau). Avant, la surface de
+  // l'union de tous les labels était calculée, puis les triangles des composantes masquées étaient retirés : masquer
+  // l'anévrisme laissait un trou dans l'artère à la place du collet. Maintenant, une composante masquée est retirée du
+  // volume AVANT le calcul : la surface reste fermée, le collet apparaît sur l'artère, de la couleur de l'artère (comme
+  // dans Slicer), et masquer un bleb montre la base du bleb sur l'anévrisme. Tout visible : surface identique à avant.
   function rebuild3D() {
     if (!three) return;
     const t0 = Date.now();
-    const m = MPR.surfaceNets(v.labels, v.nx, v.ny, v.nz, v.sx, v.sy, v.sz);
+    const src = MPR.visibleLabels(v.labels, visibility256());
+    const m = MPR.surfaceNets(src, v.nx, v.ny, v.nz, v.sx, v.sy, v.sz);
     MPR.smooth(m.positions, m.indices, 4, 0.5, -0.53);
     if (three.mesh) { three.scene.remove(three.mesh); three.mesh.geometry.dispose(); three.mesh = null; }
+    three.vlabels = null;
     if (m.positions.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
       g.setIndex(new THREE.BufferAttribute(m.indices, 1)); g.computeVertexNormals();
       g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(m.positions.length), 3));
-      const idx = new THREE.BufferAttribute(new Uint32Array(m.indices.length), 1); idx.setUsage(THREE.DynamicDrawUsage);
-      g.setIndex(idx);
       three.mesh = new THREE.Mesh(g, three.material); three.scene.add(three.mesh);
-      three.vlabels = m.vlabels; three.index = idx; three.tri = m.indices;
+      three.vlabels = m.vlabels;
       update3DColors();
     }
     update3DMarker();
@@ -366,7 +459,7 @@ async function build(args) {
     render3D();
   }
   // --- pinceau / gomme dans la vue 3D : sphère de voxels autour du point visé sur la surface -------------------------------
-  const isVisible = (lab) => !!(classes[lab] && classes[lab].visible);
+  const isVisible = (lab) => !classes[lab] || classes[lab].visible;    // label sans classe : visible (comme en 3D)
   const clampI = (x, n) => Math.max(0, Math.min(n - 1, x));
   const pointToVox = (p) => [clampI(Math.round(p.x / v.sx), v.nx), clampI(Math.round(p.y / v.sy), v.ny), clampI(Math.round(p.z / v.sz), v.nz)];
   function pick3D(ev) {
@@ -380,7 +473,7 @@ async function build(args) {
     }
     return null;
   }
-  // Label d'un point de la surface : label majoritaire des voxels qui l'entourent
+  // Label d'un point de la surface : label majoritaire des voxels VISIBLES qui l'entourent (comme la surface elle-même)
   function labelNearPos(x, y, z) {
     const i0 = Math.floor(x / v.sx), j0 = Math.floor(y / v.sy), k0 = Math.floor(z / v.sz), cnt = {};
     let best = 0, bc = 0;
@@ -388,7 +481,7 @@ async function build(args) {
       const i = i0 + di, j = j0 + dj, k = k0 + dk;
       if (i < 0 || j < 0 || k < 0 || i >= v.nx || j >= v.ny || k >= v.nz) continue;
       const lab = v.labels[i + v.nx * (j + v.ny * k)];
-      if (lab) { cnt[lab] = (cnt[lab] || 0) + 1; if (cnt[lab] > bc) { bc = cnt[lab]; best = lab; } }
+      if (lab && isVisible(lab)) { cnt[lab] = (cnt[lab] || 0) + 1; if (cnt[lab] > bc) { bc = cnt[lab]; best = lab; } }
     }
     return best;
   }
@@ -420,7 +513,7 @@ async function build(args) {
     const h = pick3D(ev);
     if (!h) { if (drag) drag.last = null; three.cursor.visible = false; render3D(); return; }
     strokeHit = true;
-    const vox = pointToVox(h.point), r = radiusMm(), o = opts();
+    const vox = pointToVox(h.point), r = radiusMm(), o = opts(true);
     if (drag.last && (vox[0] !== drag.last[0] || vox[1] !== drag.last[1] || vox[2] !== drag.last[2])) markMoved();
     if (drag.last) MPR.segment(v, "axial", drag.last, vox, r, true, o);        // true : pinceau sphérique
     else MPR.stamp(v, "axial", vox[0], vox[1], vox[2], r, true, o);
@@ -489,7 +582,12 @@ async function build(args) {
   const scheduleSend = () => { clearTimeout(sendTimer); sendTimer = setTimeout(sendValue, 600); };
 
   // --- édition -----------------------------------------------------------------------------------------------------------
-  const opts = () => ({ label: brushLabel, erase: mode === "erase", zone: guided ? "parent" : zoneEl.value, eraseSel: guided || eraseSelEl.checked });
+  // Correction de l'anévrisme / des artères : zone "seg" dans les coupes (le pinceau peut aussi gagner sur le fond),
+  // "segmask" dans la vue 3D (la sphère du pinceau ne fait que réattribuer des voxels entre anévrisme et artères, sans
+  // ajouter de bosse dans le fond) ; la gomme n'efface que le label choisi.
+  const opts = (in3D) => ({ label: brushLabel, erase: mode === "erase",
+    zone: activeSeg ? (in3D ? "segmask" : "seg") : (guided ? "parent" : zoneEl.value),
+    eraseSel: guided || activeSeg || eraseSelEl.checked });
   function coords(p, ev) {
     const r = p.canvas.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
     layout(p);
@@ -540,6 +638,9 @@ async function build(args) {
     if (lastDown && !lastDown.moved) lastDown.pushed = n > 0;
     if (n) hint = "";
     else if (!strokeHit) hint = strokeIs3D ? "Aucune surface sous le curseur." : "Aucune coupe sous le curseur.";
+    else if (activeSeg) hint = mode === "erase"
+      ? "Rien à effacer ici : la gomme n'enlève que le label choisi (" + (classes[brushLabel] ? classes[brushLabel].name : "") + "), jamais un bleb."
+      : "Aucun voxel modifié : ce pinceau ne touche jamais un bleb" + (strokeIs3D ? " et, dans la vue 3D, ne peint pas le fond." : ".");
     else if (mode === "erase") hint = "Aucun bleb à effacer ici.";
     else if (zoneEl.value === "aneurysm") hint = "Aucun voxel modifié : la zone peignable est limitée à l'anévrisme (changez la zone pour peindre ailleurs).";
     else hint = "Aucun voxel modifié.";
@@ -625,18 +726,20 @@ async function build(args) {
     paint: "Clic gauche : peindre avec la couleur choisie (dans la vue 3D : sphère autour du point visé, clic droit = rotation) · Shift + souris : déplacer le réticule · Molette : défiler · Ctrl+molette : zoom · Clic milieu : déplacer · Clic droit : fenêtrage · Double-clic : agrandir la vue.",
     erase: "Clic gauche : effacer des blebs (dans la vue 3D aussi) · Shift + souris : déplacer le réticule · Molette : défiler · Ctrl+molette : zoom · Clic milieu : déplacer · Clic droit : fenêtrage · Double-clic : agrandir la vue.",
   };
+  const HELP_SEG = {   // outil « Corriger l'anévrisme / les artères »
+    paint: "Pinceau « Anévrismes » ou « Artères » (choix au-dessus). Dans les coupes, il pose ce label sur le fond ou sur l'autre label ; dans la vue 3D, il ne fait que réattribuer des voxels entre anévrisme et artères (pour ajouter du volume, peignez dans les coupes). Les blebs ne sont jamais touchés. Clic droit en 3D : rotation.",
+    erase: "Gomme : remet au fond les voxels du label choisi (Anévrismes ou Artères), dans les coupes comme dans la vue 3D. Les blebs ne sont jamais touchés. Clic droit en 3D : rotation.",
+  };
   const modeBtns = document.querySelectorAll("#modes button");
   function setMode(m) {
     if (!editable && m !== "navigate") return;
-    if (guided && activeBleb === null && m !== "navigate") return;   // pas d'outil tant qu'aucun bleb n'est en correction
+    if (guided && activeBleb === null && !activeSeg && m !== "navigate") return;   // pas d'outil tant qu'aucune correction n'est ouverte
     mode = m;
     modeBtns.forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-    $("help").textContent = HELP[m];
+    $("help").textContent = activeSeg && HELP_SEG[m] ? HELP_SEG[m] : HELP[m];
     for (const pl of PLANES) panes[pl].canvas.style.cursor = m === "navigate" ? "crosshair" : "none";
     if (three) {   // en 3D : clic gauche = rotation en navigation, pinceau sinon (la rotation passe alors au clic droit)
-      three.controls.mouseButtons = m === "navigate"
-        ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-        : { LEFT: -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+      three.controls.buttons = m === "navigate" ? { 0: "rotate", 1: "dolly", 2: "pan" } : { 0: "none", 1: "dolly", 2: "rotate" };
       updateCursor3D();
     }
     updateStats(); requestDraw();
@@ -660,7 +763,22 @@ async function build(args) {
       on(b, "click", () => { setBrush(id); if (mode === "navigate") setMode("paint"); });
     });
   }
-  function setBrush(id) { brushLabel = id; renderBrushChoices(); updateStats(); updateCursor3D(); requestDraw(); }
+  // Choix « Anévrismes » / « Artères » de l'outil de correction de la segmentation (visible quand il est ouvert)
+  function renderSegBrushes() {
+    const box = $("segBrushes");
+    box.innerHTML = "";
+    if (!segEdit) return;
+    for (const id of [PARENT, ARTERY]) {
+      if (!classes[id]) continue;
+      const b = document.createElement("button");
+      b.dataset.label = String(id); b.className = id === brushLabel ? "on" : "";
+      const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = classes[id].hex;
+      const tx = document.createElement("span"); tx.textContent = classes[id].name;
+      b.append(sw, tx); box.appendChild(b);
+      on(b, "click", () => { segLabel = id; setBrush(id); if (mode === "navigate") setMode("paint"); });
+    }
+  }
+  function setBrush(id) { brushLabel = id; renderBrushChoices(); renderSegBrushes(); updateStats(); updateCursor3D(); requestDraw(); }
 
   const clsBox = $("classes");
   clsBox.innerHTML = "";
@@ -673,7 +791,8 @@ async function build(args) {
     const nm = document.createElement("span"); nm.textContent = cl.name;
     row.append(cb, col, nm); clsBox.appendChild(row);
     if (editable && !guided && id >= BLEB) { nm.style.cursor = "pointer"; nm.title = "Cliquer pour peindre avec ce bleb"; on(nm, "click", () => { setBrush(id); if (mode === "navigate") setMode("paint"); }); }
-    on(cb, "change", () => { classes[id].visible = cb.checked; rebuildColors(); update3DColors(); requestDraw(); });
+    // Masquer / afficher une composante recalcule la surface 3D (surface fermée des seules composantes visibles).
+    on(cb, "change", () => { classes[id].visible = cb.checked; rebuildColors(); rebuild3D(); requestDraw(); });
     on(col, "input", () => { classes[id].hex = col.value; rebuildColors(); update3DColors(); renderBrushChoices(); requestDraw(); });
   }
   Object.keys(classes).map(Number).sort((a, b) => a - b).forEach(addClassRow);
@@ -696,7 +815,7 @@ async function build(args) {
   $("reset").textContent = guided ? "Réinitialiser ce bleb" : "Réinitialiser";
   $("undo").title = "Défait le dernier coup de pinceau ou de gomme (Ctrl+Z)";
   on($("reset"), "click", () => {
-    if (guided) { if (activeBleb !== null) MPR.resetLabel(v, activeBleb); } else MPR.resetAll(v);
+    if (guided) { if (activeSeg) MPR.resetSeg(v); else if (activeBleb !== null) MPR.resetLabel(v, activeBleb); } else MPR.resetAll(v);
     hint = ""; updateStats(); scheduleSend(); schedule3D(); requestDraw();
   });
   on($("home"), "click", () => { for (const pl of PLANES) panes[pl].view = { zoom: 1, px: 0, py: 0 }; if (three) three.home(); requestDraw(); });
@@ -742,6 +861,9 @@ async function build(args) {
   $("evalBox").style.display = (args.count_options || verdictBlebs || review) ? "" : "none";
   $("evalTitle").style.whiteSpace = "pre-wrap";
   $("evalTitle").textContent = review ? review.lines.join("\n") : (args.eval_title || "");
+  // Outil de correction de la segmentation : fermé et masqué à chaque nouvelle image (l'iframe reste d'une image à l'autre)
+  $("segBox").style.display = "none"; $("segBrushes").style.display = "none"; $("segInfo").textContent = "";
+  $("segEdit").classList.remove("on"); $("segEdit").textContent = "Corriger l'anévrisme / les artères";
   let saving = false, confirmed = null;
   const showMsg = (text) => { $("evalMsg").textContent = text || ""; $("evalMsg").style.display = text ? "block" : "none"; };
   showMsg("");
@@ -786,20 +908,41 @@ async function build(args) {
   } else if (verdictBlebs) {                                  // phase 2 : un avis par bleb pré-segmenté
     const origHex = {}, rowsOf = {}, added = addedBlebs;
     let pendingDrop = null;                                   // « bleb|choix » en attente du clic de confirmation
-    // Outils de correction : visibles seulement pour le bleb « activeBleb » (pinceau = ce bleb, gomme = ce bleb seul).
+    // Outils de correction : visibles seulement pour le bleb « activeBleb » (pinceau = ce bleb, gomme = ce bleb seul),
+    // ou pour la segmentation initiale (id = SEG : anévrisme et artères). Ouvrir l'un ferme l'autre ; les corrections
+    // déjà faites restent. id = null : plus aucun outil.
     const showTools = (id) => {
-      activeBleb = id;
-      $("edit").style.display = id === null ? "none" : "block";
-      $("modes").style.display = id === null ? "none" : "";
-      $("editSep").style.display = id === null ? "none" : "";
-      for (const k in rowsOf) rowsOf[k].name.style.outline = Number(k) === id ? "1px solid #ffd24d" : "";
-      if (id === null) { setMode("navigate"); return; }
+      activeSeg = id === SEG;
+      activeBleb = activeSeg ? null : id;
+      const open = id !== null;
+      $("edit").style.display = open ? "block" : "none";
+      $("modes").style.display = open ? "" : "none";
+      $("editSep").style.display = open ? "" : "none";
+      $("segBrushes").style.display = activeSeg ? "" : "none";
+      $("reset").textContent = activeSeg ? "Réinitialiser anévrisme et artères" : "Réinitialiser ce bleb";
+      if (segEdit) { $("segEdit").textContent = activeSeg ? "Terminer la correction" : "Corriger l'anévrisme / les artères"; $("segEdit").classList.toggle("on", activeSeg); }
+      for (const k in rowsOf) rowsOf[k].name.style.outline = Number(k) === activeBleb ? "1px solid #ffd24d" : "";
+      if (!open) { setMode("navigate"); updateStats(); return; }
       const t = $("toolTitle"); t.innerHTML = "";
-      const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = origHex[id] || classes[id].hex;
-      t.appendChild(sw); t.appendChild(document.createTextNode("Retouche : " + classes[id].name));
-      setBrush(id);
-      if (mode === "navigate") setMode("paint");
+      if (activeSeg) {
+        t.appendChild(document.createTextNode("Correction : anévrisme et artères"));
+        setBrush(segLabel);
+      } else {
+        const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = origHex[id] || classes[id].hex;
+        t.appendChild(sw); t.appendChild(document.createTextNode("Retouche : " + classes[id].name));
+        setBrush(id);
+      }
+      setMode(mode === "navigate" ? "paint" : mode);            // met aussi à jour l'aide (propre à chaque outil)
     };
+    if (segEdit) {   // « Corriger l'anévrisme / les artères » : ouvre l'outil ; un second clic le ferme (corrections gardées)
+      $("segBox").style.display = "";
+      const nm = $("segName"); nm.innerHTML = "";
+      for (const id of [PARENT, ARTERY]) if (classes[id]) {
+        const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = classes[id].hex; nm.appendChild(sw);
+      }
+      nm.appendChild(document.createTextNode("Segmentation initiale (anévrisme, artères)"));
+      on($("segEdit"), "click", () => showTools(activeSeg ? null : SEG));
+    }
     // « Supprimer » (bleb pré-segmenté) : le bleb est rendu tout de suite à l'anévrisme, on le voit disparaître ;
     // son nom est barré, et un second clic sur « Supprimer » le rétablit.
     // Un bleb ajouté, lui, est supprimé tout de suite et en entier (voxels rendus à l'anévrisme, ligne retirée).
@@ -921,7 +1064,7 @@ async function build(args) {
     api: { drawAll: requestDraw, setMode, setBrush, sendValue, rebuild3D, endDrag },
     teardown() {
       clearTimeout(sendTimer); clearTimeout(timer3d); cleanups.forEach((f) => f()); if (ro) ro.disconnect();
-      if (three) { three.renderer.dispose(); three.renderer.domElement.remove(); }
+      if (three) { three.controls.dispose(); three.renderer.dispose(); three.renderer.domElement.remove(); }
     },
   };
 }

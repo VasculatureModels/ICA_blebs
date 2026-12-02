@@ -2,7 +2,10 @@
 
 Auteur : Fakhrielddine Bader (20/11/2026). Prérequis : pip install playwright ; puis un navigateur, soit
 `playwright install chromium`, soit un Chrome existant indiqué par la variable CHROME (ex. /usr/bin/google-chrome).
-Lancement (dossier du dépôt) : python tests/viewer/test_viewer_retouche.py ; python tests/viewer/test_viewer_affichage.py"""
+Lancement (dossier du dépôt) : python tests/viewer/test_viewer_retouche.py ; python tests/viewer/test_viewer_affichage.py ;
+python tests/viewer/test_viewer_segmentation_3d.py
+La vue 3D charge three.js depuis un CDN. Sans accès à internet, THREE_JS=<chemin de three.min.js (r128)> le sert en local
+(02/12/2026)."""
 import base64, functools, gzip, http.server, os, sys, threading
 from pathlib import Path
 import numpy as np
@@ -22,6 +25,18 @@ def volume():
     lab[(i - 20) ** 2 + (j - 20) ** 2 + (k - 20) ** 2 < 144] = 2
     lab[(i - 31) ** 2 + (j - 20) ** 2 + (k - 20) ** 2 < 9] = 3
     lab[(i - 9) ** 2 + (j - 20) ** 2 + (k - 20) ** 2 < 9] = 4
+    img = (lab > 0) * 200 + 20
+    return lab, img
+
+def volume_collet():
+    """Anévrisme latéral (02/12/2026) : artère (1) horizontale, anévrisme (2) posé dessus, qui recouvre le haut de
+    l'artère (le collet), bleb 1 (3) au dôme et bleb 2 (4) sur le côté, tous deux en saillie hors du sac."""
+    i, j, k = np.indices((N, N, N))
+    lab = np.zeros((N, N, N), np.uint8)
+    lab[(j - 20) ** 2 + (k - 12) ** 2 < 16] = 1
+    lab[(i - 20) ** 2 + (j - 20) ** 2 + (k - 22) ** 2 < 64] = 2
+    lab[(i - 20) ** 2 + (j - 20) ** 2 + (k - 30) ** 2 < 9] = 3
+    lab[(i - 28) ** 2 + (j - 20) ** 2 + (k - 22) ** 2 < 9] = 4
     img = (lab > 0) * 200 + 20
     return lab, img
 
@@ -51,6 +66,9 @@ class Banc:
         chrome = os.environ.get("CHROME")
         self.br = self.pw.chromium.launch(**({"executable_path": chrome} if chrome else {}), args=["--no-sandbox"])
         self.page = self.br.new_page(viewport={"width": 1420, "height": 900})
+        three = os.environ.get("THREE_JS")
+        if three:   # three.js servi en local (tests sans internet) : toute demande de three.min.js reçoit ce fichier
+            self.page.route("**/three.min.js", lambda r: r.fulfill(path=three, content_type="application/javascript"))
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.goto(f"http://127.0.0.1:{self.srv.server_port}/tests/viewer/harness.html")

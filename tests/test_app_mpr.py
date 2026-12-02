@@ -13,6 +13,7 @@ enregistré ; reprise d'une passation interrompue ; refus de reprise si la playl
 modifiable après coup ; bouton de démarrage masqué pendant le test ; évaluation dans le panneau du viewer
 (rien sous le viewer), nom du patient jamais affiché ; verdict par bleb en phase 2 (« Supprimer » retiré du
 masque enregistré, verdict incohérent avec les corrections refusé) ; pas d'aperçu final (phase 3) ;
+correction de la segmentation initiale (02/12/2026) : colonnes du CSV, masque enregistré, option BLEB_EDIT_SEG ;
 mode étude (19/11/2026) : chaque identifiant (JB, GG, VL) ouvre sa propre playlist ; identifiant libre
 (20/11/2026) : tirage de cas parmi ceux de l'étude, résultats à part.
 Imprime RESUME : X OK, Y FAIL ; code de sortie 1 si au moins un échec. Les lignes « missing ScriptRunContext »
@@ -182,9 +183,14 @@ def test_full_case_and_csv_columns_unchanged():
         assert list(rows[0]) == [
             "horodatage", "observateur", "session", "position", "cas_playlist", "phase", "irm", "segmentation",
             "nb_blebs", "voxels_blebs_initial", "voxels_blebs_corrige", "fichier_correction_nifti", "export_nifti",
-            "phase2_ignoree", "verdict_blebs", "nb_blebs_final"]  # colonnes d'origine + 2 colonnes à la fin
+            "phase2_ignoree", "verdict_blebs", "nb_blebs_final",   # colonnes d'origine + 2 colonnes à la fin
+            "segmentation_modifiee", "voxels_anevrisme_ajoutes", "voxels_anevrisme_retires",   # + 5 colonnes (02/12/2026)
+            "voxels_arteres_ajoutes", "voxels_arteres_retires"]
         assert rows[0]["verdict_blebs"] == "" and rows[1]["verdict_blebs"] == "3:garde; 4:garde"
         assert rows[0]["nb_blebs_final"] == "" and rows[1]["nb_blebs_final"] == "2"
+        assert rows[0]["segmentation_modifiee"] == "" and rows[1]["segmentation_modifiee"] == "non"
+        assert [rows[1][k] for k in ("voxels_anevrisme_ajoutes", "voxels_anevrisme_retires", "voxels_arteres_ajoutes",
+                                     "voxels_arteres_retires")] == ["0", "0", "0", "0"]
 
 
 def test_zero_bleb_skips_phase_2_and_saves_bleb_free_mask():
@@ -280,6 +286,65 @@ def test_deleted_bleb_is_removed_from_saved_mask():
         out = corrected(w)[Path(row["fichier_correction_nifti"]).name]
         assert int((out == 4).sum()) == 0 and int((out == 3).sum()) == int((pre == 3).sum())   # bleb 1 intact
         assert int((out == 2).sum()) == int((pre == 2).sum()) + int((pre == 4).sum())          # bleb 2 rendu à l'anévrisme
+
+
+def _case_labels(w, name):
+    """Labels de la pré-segmentation (phase 2) tels que le viewer les reçoit : recadrés, en RAS+."""
+    from mpr_utils import load_case
+    root = w.root / "images"
+    return load_case(str(root / f"{name}.nrrd"), str(root / f"{name}_blebs.seg.nrrd"), margin=12)["labels"].copy()
+
+
+def test_segmentation_correction_is_recorded():
+    """02/12/2026 : correction de l'anévrisme et des artères (outil « Corriger l'anévrisme / les artères »)."""
+    from mpr_utils import pack
+    with Workdir(["P1__ICA_1"], two_blebs=True) as w:
+        at = started_app()
+        answer(at, 2)
+        lab = _case_labels(w, "P1__ICA_1")
+        a2 = lab == 2
+        near = np.zeros_like(a2)
+        for ax in range(3):
+            near |= np.roll(a2, 1, axis=ax) | np.roll(a2, -1, axis=ax)
+        neck = (lab == 1) & near                                      # artère au contact de l'anévrisme : le collet
+        lab[neck] = 2                                                 # pinceau « Anévrismes »
+        erased = np.argwhere((lab == 2) & ~neck)[-3:]                 # 3 voxels de l'anévrisme d'origine (pas du collet)
+        lab[tuple(erased.T)] = 0                                      # gomme « Anévrismes » : remis au fond
+        viewer_sends(at, verdicts={}, edited=True, labels_gz=pack(lab), save=True)
+        row = w.rows()[1]
+        assert row["verdict_blebs"] == "3:garde; 4:garde"                # blebs intacts : gardés
+        assert row["segmentation_modifiee"] == "oui"
+        assert row["voxels_arteres_retires"] == str(int(neck.sum())) and row["voxels_arteres_ajoutes"] == "0"
+        assert row["voxels_anevrisme_ajoutes"] == str(int(neck.sum())) and row["voxels_anevrisme_retires"] == "3"
+        pre = nrrd.read(str(w.root / "images" / "P1__ICA_1_blebs.seg.nrrd"))[0]
+        out = corrected(w)[Path(row["fichier_correction_nifti"]).name]
+        assert int((out == 1).sum()) == int((pre == 1).sum()) - int(neck.sum())
+        assert int((out >= 2).sum()) == int((pre >= 2).sum()) + int(neck.sum()) - 3
+        assert int((out == 3).sum()) == int((pre == 3).sum()) and int((out == 4).sum()) == int((pre == 4).sum())
+
+
+def test_viewer_gets_the_segmentation_tool_in_phase_2_only_unless_disabled():
+    for env, expected in ((None, True), ("0", False)):
+        old = os.environ.pop("BLEB_EDIT_SEG", None)
+        if env is not None:
+            os.environ["BLEB_EDIT_SEG"] = env
+        try:
+            with Workdir(["P1__ICA_1"], two_blebs=True):
+                at = started_app()
+                at.session_state["_test_viewer_value"] = None
+                at.run()
+                args1 = at.session_state["_test_viewer_args"]
+                assert args1["seg_edit"] is False and args1["editable"] is False   # phase 1 : rien à corriger
+                answer(at, 2)
+                at.run()
+                args2 = at.session_state["_test_viewer_args"]
+                assert args2["seg_edit"] is expected and args2["artery_label"] == 1, (env, args2["seg_edit"])
+                ids = {c["id"] for c in args2["classes"]}
+                assert {1, 2, 3, 4} <= ids, ids                               # pinceaux « Artères » et « Anévrismes »
+        finally:
+            os.environ.pop("BLEB_EDIT_SEG", None)
+            if old is not None:
+                os.environ["BLEB_EDIT_SEG"] = old
 
 
 def test_counted_one_bleb_but_none_in_final_mask_is_visible_in_csv():

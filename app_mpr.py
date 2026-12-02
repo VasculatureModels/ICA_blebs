@@ -70,6 +70,12 @@ Historique :
     - identifiant hors OBSERVERS (mode étude) : FREE_N_CASES cas tirés au hasard parmi les éligibles ; GLOB… : parmi
       toute la cohorte ; résultats à part (resultats/libres/) ;
     - jeux de l'étude : 50 cas (20 communs + 30 propres).
+    02/12/2026, Fakhrielddine Bader, demandes de Romain et de F. Autrusseau :
+    - phase 2 : « Corriger l'anévrisme / les artères » corrige la segmentation initiale (pinceau « Anévrismes » ou
+      « Artères », gomme), sans jamais toucher un bleb. Nouvelles colonnes à la fin du CSV : segmentation_modifiee et
+      voxels ajoutés / retirés à l'anévrisme et aux artères. BLEB_EDIT_SEG=0 retire l'outil (protocole de l'étude) ;
+    - vue 3D : masquer une composante (anévrisme, bleb) laisse une surface fermée (le collet reste visible sur
+      l'artère, comme dans Slicer) au lieu d'un trou ; rotation libre, sans blocage au-dessus ou au-dessous de l'objet.
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
@@ -146,6 +152,10 @@ SHUFFLE_CASES = True  # ordre des cas aléatoire pour chaque passation (False : 
 # « 0 bleb » en phase 1 -> phase 2 ignorée (règle de l'étude). BLEB_SKIP_PHASE2=0 au lancement la désactive, pour
 # une annotation de calibration où chaque bleb pré-segmenté doit être vu ; le comportement par défaut est inchangé.
 SKIP_PHASE2_IF_ZERO_BLEBS = os.environ.get("BLEB_SKIP_PHASE2", "1").strip() != "0"
+# Correction de la segmentation initiale (anévrisme, artères) en phase 2 (02/12/2026, demande de Romain et de
+# F. Autrusseau) : bouton « Corriger l'anévrisme / les artères » du viewer. Activée par défaut ; BLEB_EDIT_SEG=0 au
+# lancement la retire et redonne exactement le protocole de l'étude des observateurs (anévrisme et artères figés).
+EDIT_SEGMENTATION = os.environ.get("BLEB_EDIT_SEG", "1").strip() != "0"
 EXPORT_NIFTI = True  # écrire le masque corrigé en NIfTI
 CROP_MARGIN_VOX = 12  # marge (voxels) autour de la segmentation : seule cette région est envoyée au navigateur
 MAX_VOXELS = 80_000_000  # au-delà (après recadrage), le cas est refusé
@@ -154,6 +164,10 @@ CSV_FIELDS = [
     "horodatage", "observateur", "session", "position", "cas_playlist", "phase", "irm", "segmentation",
     "nb_blebs", "voxels_blebs_initial", "voxels_blebs_corrige", "fichier_correction_nifti", "export_nifti",
     "phase2_ignoree", "verdict_blebs", "nb_blebs_final",
+    # 02/12/2026 : corrections de la segmentation initiale (phase 2), voir seg_changes(). Ajoutées à la fin : les
+    # colonnes précédentes ne bougent pas.
+    "segmentation_modifiee", "voxels_anevrisme_ajoutes", "voxels_anevrisme_retires",
+    "voxels_arteres_ajoutes", "voxels_arteres_retires",
 ]
 
 # label -> (nom affiché, couleur par défaut)
@@ -169,6 +183,7 @@ COUNT_QUESTION = "Nombre de blebs sur les anévrismes"            # phase 1
 VERDICT_QUESTION = "Blebs pré-segmentés : retouchez ou supprimez si besoin"     # phase 2
 ZERO_HINT = "Avec « 0 bleb », la phase 2 de ce cas sera ignorée : vous passerez directement au cas suivant."
 PARENT_LABEL = 2  # classe que retrouve un voxel quand on gomme un bleb
+ARTERY_LABEL = 1  # artères (vaisseau porteur compris)
 # avis de l'observateur sur un bleb pré-segmenté (phase 2) : code écrit dans le CSV -> libellé affiché
 # Phase 2 (décision de F. Autrusseau, 17/11/2026) : pas de bouton « Correct ». Sans choix, le bleb est gardé tel quel
 # (« garde ») ; l'observateur peut le retoucher ou le supprimer. Un bleb ajouté est noté « ajoute ».
@@ -259,6 +274,8 @@ def viewer_component(**kwargs):
     dans st.session_state["_test_viewer_value"], et elle est rattachée à l'image affichée."""
     value = _viewer(**kwargs)
     fake = st.session_state.get("_test_viewer_value")
+    if "_test_viewer_value" in st.session_state:   # tests : arguments reçus par le viewer, sans les volumes
+        st.session_state["_test_viewer_args"] = {k: v for k, v in kwargs.items() if not k.endswith("_gz")}
     return {**fake, "scene_id": kwargs["scene_id"]} if fake else value
 
 
@@ -329,6 +346,22 @@ def verdict_conflicts(initial, current_labels, verdicts: dict) -> list[str]:
             problems.append(f"{name} : aucune retouche n'a été faite. Retouchez-le, ou cliquez de nouveau sur "
                             f"« {VERDICTS['retouche']} » pour annuler ce choix.")
     return problems
+
+
+def seg_changes(initial, final) -> dict:
+    """Corrections de la segmentation initiale (outil « Corriger l'anévrisme / les artères », 02/12/2026) : voxels
+    ajoutés et retirés à l'anévrisme (labels >= PARENT_LABEL : sac et blebs) et aux artères (ARTERY_LABEL).
+
+    Garder, retoucher, supprimer ou ajouter un bleb ne change pas l'anévrisme ainsi défini (le bleb est pris sur
+    l'anévrisme et lui est rendu) : seules les corrections de la segmentation initiale sont comptées. Renvoie les
+    colonnes du CSV (segmentation_modifiee : « oui » / « non »)."""
+    a, b = np.asarray(initial), np.asarray(final)
+    a0, a1, v0, v1 = a >= PARENT_LABEL, b >= PARENT_LABEL, a == ARTERY_LABEL, b == ARTERY_LABEL
+    counts = {
+        "voxels_anevrisme_ajoutes": int((a1 & ~a0).sum()), "voxels_anevrisme_retires": int((a0 & ~a1).sum()),
+        "voxels_arteres_ajoutes": int((v1 & ~v0).sum()), "voxels_arteres_retires": int((v0 & ~v1).sum()),
+    }
+    return {"segmentation_modifiee": "oui" if any(counts.values()) else "non", **counts}
 
 
 def new_run(observer: str):
@@ -403,7 +436,8 @@ def bleb_free_result(observer: str, run_id: str, case_no: int, entry: str) -> di
     res = export_edited(observer, run_id, case_no, entry, cleaned, case)
     remaining = {k: v for k, v in res.get("counts", {}).items() if k >= BLEB_LABEL}
     return {**fields, "voxels_blebs_initial": counts_to_str(initial), "voxels_blebs_corrige": counts_to_str(remaining),
-            "fichier_correction_nifti": res.get("fichier", ""), "export_nifti": res["statut"]}
+            "fichier_correction_nifti": res.get("fichier", ""), "export_nifti": res["statut"],
+            **seg_changes(case["labels"], cleaned)}                # phase 2 ignorée : segmentation inchangée
 
 
 def save_rating(
@@ -669,10 +703,13 @@ except Exception as e:
 
 if case is not None:
     class_ids = set(case["present"])
+    seg_edit = EDIT_SEGMENTATION and editable
     if editable:
         # Seuls les blebs réellement pré-segmentés sont proposés : aucun « Bleb 1 / Bleb 2 » fantôme. Un bleb
         # manquant s'ajoute avec « + Nouveau bleb », dans le bloc « Évaluation » du viewer.
         class_ids |= {PARENT_LABEL}
+    if seg_edit:  # pinceaux « Anévrismes » et « Artères » de l'outil de correction de la segmentation
+        class_ids |= {PARENT_LABEL, ARTERY_LABEL}
     classes = [
         {"id": lab, "name": label_info(lab)[0], "color": label_info(lab)[1]} for lab in sorted(class_ids)
     ]
@@ -705,6 +742,8 @@ if case is not None:
         center=case["center"],
         classes=classes,
         editable=editable,
+        seg_edit=seg_edit,                  # bouton « Corriger l'anévrisme / les artères » (phase 2, BLEB_EDIT_SEG)
+        artery_label=ARTERY_LABEL,
         bleb_label=BLEB_LABEL,
         parent_label=PARENT_LABEL,
         bleb_palette=BLEB_COLORS,
@@ -764,6 +803,7 @@ if save_id and ready and st.session_state.get(save_key) != save_id:  # un clic s
             if lab >= BLEB_LABEL:
                 verdicts[lab] = ADDED
         extra["verdict_blebs"] = verdicts_to_str(verdicts)
+        extra.update(seg_changes(case["labels"], final))   # corrections de l'anévrisme et des artères (oui / non, voxels)
         extra["nb_blebs_final"] = n_blebs_in(final)  # à comparer au nb_blebs de la phase 1 du même cas
         # Un fichier résultat est toujours écrit en phase 2 : sans modification, c'est la pré-segmentation elle-même.
         # Chaque cas terminé a ainsi son masque final dans le dossier des corrections.
