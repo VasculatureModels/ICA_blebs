@@ -145,6 +145,24 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 - **Pre-save validation (phase 2).** Validation messages are displayed in the panel above the Save button. Selecting "Edit" without making any modifications prevents saving. If the final number of blebs differs from the number reported in phase 1, a second click is required to confirm.
 - **Resuming an assessment.** If the page is reloaded or the browser is closed, the observer can enter the same identifier and click "Resume Test" to continue from where they left off, in the same case order. Only responses confirmed using "Save" are retained; any ongoing, unsaved corrections are lost.
 
+## Training Mode (Non-Experts)
+
+The start screen (before any identifier is entered, or before "Start Test") has a **"Training"** button. It shows the bleb annotations of two experts, side by side, in the 3D view only and read-only: trainees can rotate (left button), zoom (wheel) and pan (right button), but nothing can be edited and nothing is saved.
+
+- **Order:** first the cases annotated by both experts (common cases), then the cases annotated by only one of them (different cases).
+- **Common cases:** the two annotations of the same patient are shown side by side, and the views are synchronized: rotating, zooming or panning one view does the same in the other.
+- **Different cases:** each column shows its own case; the views are independent.
+- **Display:** the arteries, the aneurysm and the blebs can be hidden (in both views at once); "Reset views" returns to the front view. The patient name is never displayed.
+
+**Data.** Put the annotations in a `formation/` folder next to `app_mpr.py` (or set `BLEB_FORMATION_DIR`), with one subfolder per expert, for example:
+
+```
+formation/JB/cas001_<case>_corrige.nii.gz ...   (the files of resultats/corrections_JB_<session>/)
+formation/VL/cas007_<case>_corrige.nii.gz ...   (the files of resultats/corrections_VL_<session>/)
+```
+
+A case is "common" when the same `<case>` is found in both folders (the `casNNN_` prefix and the `_corrige` suffix are ignored). `BLEB_FORMATION_EXPERTS=JB,VL` sets the two columns and their order; by default, the first two subfolders in alphabetical order are used. The `formation/` folder contains patient data: it is listed in `.gitignore` and must never be added to the public repository.
+
 ## Output Files
 
 - `notes_observateurs.csv`: one row per response, appended each time "Save" is clicked. The `verdict_blebs` column records the decision for each bleb: `garde`, `retouche`, or `supprime` for a pre-segmented bleb, and `ajoute` for a newly added bleb. For example: `3:garde; 4:supprime; 5:ajoute` (3 = Bleb 1, 4 = Bleb 2, etc.). The `nb_blebs_final` column records the number of blebs in the final segmentation saved during phase 2; this can be compared with the `nb_blebs` value recorded in phase 1 for the same case. The last five columns record the corrections of the initial segmentation in phase 2: `segmentation_modifiee` (`oui` / `non`), then the number of voxels added to and removed from the aneurysm (`voxels_anevrisme_ajoutes`, `voxels_anevrisme_retires`; aneurysm = sac and blebs, labels ≥ 2) and the arteries (`voxels_arteres_ajoutes`, `voxels_arteres_retires`). Keeping, editing, deleting or adding a bleb does not change these counts. As for any change of columns, the shared log written by a previous version is renamed `notes_observateurs_ancien_<date>.csv` at the first start; a session started with a previous version cannot be resumed.
@@ -158,9 +176,9 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 |---|---|
 | `app_mpr.py` | Streamlit application (protocol and response recording) |
 | `mpr_utils.py` | Volume loading, reorientation, and NIfTI export |
-| `mpr_viewer/` | MPR and 3D viewer (Streamlit component) |
+| `mpr_viewer/` | MPR and 3D viewer (Streamlit component); `formation.js`: training mode (two read-only 3D views) |
 | `tests/test_app_mpr.py` | Tests using synthetic volumes: `python tests/test_app_mpr.py` |
-| `tests/viewer/` | Viewer tests in a real browser (Playwright): `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py`, `python tests/viewer/test_viewer_segmentation_3d.py`; prerequisites described in `tests/viewer/banc.py` |
+| `tests/viewer/` | Viewer tests in a real browser (Playwright): `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py`, `python tests/viewer/test_viewer_segmentation_3d.py`, `python tests/viewer/test_viewer_collet.py`, `python tests/viewer/test_viewer_formation.py`; prerequisites described in `tests/viewer/banc.py` |
 | `playlist_JB.txt`, `playlist_GG.txt`, `playlist_VL.txt` | Study datasets (one per observer, 50 cases each) |
 | `playlist_eligibles.txt` | The 144 eligible cases: input for study dataset generation and source for free-access identifiers |
 | `playlist_globale.txt` | Entire cohort (for `GLOB…` identifiers); added with the export of the full cohort |
@@ -168,6 +186,7 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 | `images/` | Cropped data: image, segmentation (arteries and aneurysm), and bleb pre-segmentation for each case |
 | `outils/tirer_jeux.py` | Study dataset generation; tests: `python tests/test_tirer_jeux.py` |
 | `outils/verifier_sorties.py` | Validation of assessment output files |
+| `formation/` (local only, never in the repository) | Expert annotations for the training mode, one subfolder per expert |
 | `pyproject.toml`, `requirements.txt` | Environment configuration (uv or pip); Streamlit Cloud uses `requirements.txt` |
 
 ## Verifying Recorded Assessment Results
@@ -211,4 +230,5 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Phase 2: "− Neck" / "+ Neck" buttons in the bleb tools move the neck between the bleb and the aneurysm by one layer of voxels, in 3D. The bleb keeps its colour; after the first click, the layer that "+" would add is shown in white. Option "only around the crosshair".
   - Every tool (bleb or aneurysm / arteries correction) opens in Navigation mode instead of the brush.
   - Summary of the aneurysm / arteries correction reworded in plain words.
+  - Training mode for non-experts: "Training" button on the start screen, annotations of two experts side by side in 3D, read-only, common cases first with synchronized views, then different cases (`formation/` folder, never in the repository).
  

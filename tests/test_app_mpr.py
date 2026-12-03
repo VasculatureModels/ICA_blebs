@@ -16,6 +16,8 @@ masque enregistré, verdict incohérent avec les corrections refusé) ; pas d'ap
 correction de la segmentation initiale (02/12/2026) : colonnes du CSV, masque enregistré, option BLEB_EDIT_SEG ;
 mode étude (19/11/2026) : chaque identifiant (JB, GG, VL) ouvre sa propre playlist ; identifiant libre
 (20/11/2026) : tirage de cas parmi ceux de l'étude, résultats à part.
+Formation (03/12/2026) : bouton sur l'écran d'accueil, cas communs puis cas différents, vues synchronisées pour les
+cas communs, nom du patient jamais affiché, rien d'enregistré, bouton absent pendant un test.
 Imprime RESUME : X OK, Y FAIL ; code de sortie 1 si au moins un échec. Les lignes « missing ScriptRunContext »
 affichées par Streamlit pendant les tests sont normales (application lancée sans serveur).
 """
@@ -643,6 +645,110 @@ def test_study_identifier_is_not_a_free_identifier():
 
 
 OBS_NAMES = {"JB": "Julien Boucherit", "GG": "Guillaume Geffroy", "VL": "Vincent L'Allinec"}
+
+
+# --------------------------------------------------------------------------- #
+# Formation (03/12/2026) : annotations de deux experts côte à côte, en lecture seule, sans identifiant
+# --------------------------------------------------------------------------- #
+def write_formation(root: Path) -> Path:
+    """Dossier de formation fictif : experts EXA et EXB (jamais les identifiants de l'étude), deux cas communs, puis
+    un cas propre à EXA et deux à EXB. Noms comme les sorties de l'application (« casNNN_<cas>_corrige.nii.gz »)."""
+    import nibabel as nib
+    n = 24
+    x, y, z = np.mgrid[:n, :n, :n]
+
+    def seg(blebs):
+        s = np.zeros((n, n, n), np.uint8)
+        s[(y - 12) ** 2 + (z - 12) ** 2 <= 4] = 1
+        s[(x - 12) ** 2 + (y - 17) ** 2 + (z - 12) ** 2 <= 16] = 2
+        for k, cx in enumerate(blebs):
+            s[((x - cx) ** 2 + (y - 21) ** 2 + (z - 12) ** 2 <= 4)] = 3 + k
+        return s
+
+    files = {"EXA": {"cas003_RCAN_99_900_blebs_corrige": [12], "cas010_RCAN_99_901_blebs_corrige": [10, 14],
+                     "cas004_RCAN_99_902_blebs_corrige": []},
+             "EXB": {"cas021_RCAN_99_900_blebs_corrige": [12, 16], "cas002_RCAN_99_901_blebs_corrige": [10],
+                     "cas005_RCAN_99_903_blebs_corrige": [12], "cas006_RCAN_99_904_blebs_corrige": [11]}}
+    base = root / "formation"
+    for expert, cases in files.items():
+        (base / expert).mkdir(parents=True)
+        for name, blebs in cases.items():
+            nib.save(nib.Nifti1Image(seg(blebs), np.diag([0.4, 0.4, 0.4, 1])), str(base / expert / f"{name}.nii.gz"))
+    return base
+
+
+class Formation:
+    """BLEB_FORMATION_DIR pointe vers un dossier de formation fictif pendant le test."""
+
+    def __init__(self, root: Path, missing=False):
+        self.dir = root / "rien" if missing else write_formation(root)
+
+    def __enter__(self):
+        self._old = os.environ.get("BLEB_FORMATION_DIR")
+        os.environ["BLEB_FORMATION_DIR"] = str(self.dir)
+        return self
+
+    def __exit__(self, *exc):
+        if self._old is None:
+            os.environ.pop("BLEB_FORMATION_DIR", None)
+        else:
+            os.environ["BLEB_FORMATION_DIR"] = self._old
+
+
+def all_text(at) -> str:
+    parts = [e.value for kind in ("markdown", "caption", "subheader", "info", "warning", "error") for e in getattr(at, kind)]
+    return "\n".join(str(p) for p in parts) + "\n".join(b.label for b in at.button)
+
+
+def test_formation_from_the_start_screen_common_cases_then_different_ones():
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root):
+        at = AppTest.from_file(APP, default_timeout=120)
+        at.run()
+        assert not at.exception, at.exception
+        button(at, "Formation").click().run()                    # sans identifiant
+        at.session_state["_test_viewer_value"] = None             # les tests lisent les arguments envoyés au viewer
+        at.run()
+        assert "Formation" in at.subheader[0].value
+        seen = []
+        for step in range(4):
+            args = at.session_state["_test_viewer_args"]
+            panes = args["panes"]
+            text = all_text(at)
+            assert "RCAN" not in text and "corrige" not in text, text     # nom du patient jamais affiché
+            assert args["mode"] == "formation"
+            if args["sync"]:                                     # cas commun : même grille, donc même repère 3D
+                assert panes[0]["dims"] == panes[1]["dims"], panes
+            seen.append((next(m.value for m in at.markdown if "Cas " in m.value).split("**")[1], args["sync"],
+                         [p["title"] if p else None for p in panes], [p["subtitle"] if p else None for p in panes]))
+            if step < 3:
+                button(at, "Suivant").click().run()
+        assert seen == [                                         # cas communs d'abord, puis cas différents
+            ("Cas commun 1 / 2", True, ["EXA", "EXB"], ["1 bleb", "2 blebs"]),
+            ("Cas commun 2 / 2", True, ["EXA", "EXB"], ["2 blebs", "1 bleb"]),
+            ("Cas différents 1 / 2", False, ["EXA", "EXB"], ["0 bleb", "1 bleb"]),
+            ("Cas différents 2 / 2", False, [None, "EXB"], [None, "1 bleb"]),
+        ], seen
+        assert button(at, "Suivant").disabled                     # dernier cas
+        button(at, "Précédent").click().run()
+        assert "Cas différents 1 / 2" in all_text(at)
+        button(at, "Quitter la formation").click().run()
+        assert any("Saisissez votre identifiant" in i.value for i in at.info) and button(at, "Formation")
+        assert not (w.root / "sorties").exists()                  # lecture seule : rien n'est écrit
+
+
+def test_formation_is_not_offered_during_a_test_and_missing_folder_is_explained():
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root):
+        at = new_app()
+        assert button(at, "Formation")                            # identifiant saisi, test pas encore démarré
+        at = started_app()
+        assert not [b for b in at.button if "Formation" in b.label]
+        assert "Phase 1/2" in phase(at)
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root, missing=True):
+        at = AppTest.from_file(APP, default_timeout=120)
+        at.run()
+        button(at, "Formation").click().run()
+        assert not at.exception, at.exception
+        assert any("sous-dossier par expert" in m.value for m in at.warning), [m.value for m in at.warning]
 
 
 def main():

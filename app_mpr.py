@@ -83,6 +83,9 @@ Historique :
       s'ouvre en Navigation (plus au pinceau) ;
     - « Retoucher » ne reste plus allumé quand on passe à un autre outil (annulé s'il n'y a pas eu de retouche,
       affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
+    - formation des non-experts : bouton « Formation » sur l'écran d'accueil, sans identifiant ; annotations de deux
+      experts côte à côte, en 3D et en lecture seule ; cas communs d'abord (vues synchronisées), puis cas différents
+      (dossier formation/, jamais dans le dépôt).
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
@@ -107,10 +110,15 @@ import streamlit.components.v1 as components
 import results_tools as rt
 from mpr_utils import (
     counts_to_str,
+    crop_bounds,
     label_counts,
     load_case,
+    pack,
+    read_volume,
     restore_native,
     save_labels_nifti,
+    to_label_array,
+    to_ras,
     unpack,
 )
 
@@ -163,6 +171,15 @@ SKIP_PHASE2_IF_ZERO_BLEBS = os.environ.get("BLEB_SKIP_PHASE2", "1").strip() != "
 # F. Autrusseau) : bouton « Corriger l'anévrisme / les artères » du viewer. Activée par défaut ; BLEB_EDIT_SEG=0 au
 # lancement la retire et redonne exactement le protocole de l'étude des observateurs (anévrisme et artères figés).
 EDIT_SEGMENTATION = os.environ.get("BLEB_EDIT_SEG", "1").strip() != "0"
+# Formation des non-experts (03/12/2026) : bouton « Formation » sur l'écran d'accueil, sans identifiant. Les annotations
+# de deux experts sont montrées côte à côte, en 3D et en lecture seule : d'abord les cas communs (même patient, vues
+# synchronisées), puis les cas propres à chaque expert. FORMATION_DIR contient un sous-dossier par expert (par exemple
+# JB/ et VL/), avec ses segmentations (.nii.gz, .nii ou .nrrd, par exemple les fichiers « casNNN_<cas>_corrige.nii.gz »
+# de resultats/corrections_<expert>_<session>/). Un cas est commun quand le même <cas> est dans les deux dossiers.
+# BLEB_FORMATION_EXPERTS="JB,VL" fixe les deux colonnes et leur ordre (sinon : les deux premiers sous-dossiers, triés).
+# Ce dossier contient des données de patients : il ne va jamais dans le dépôt (.gitignore).
+FORMATION_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_FORMATION_DIR", str(BASE_DIR / "formation")))))
+FORMATION_HEIGHT = 700
 EXPORT_NIFTI = True  # écrire le masque corrigé en NIfTI
 CROP_MARGIN_VOX = 12  # marge (voxels) autour de la segmentation : seule cette région est envoyée au navigateur
 MAX_VOXELS = 80_000_000  # au-delà (après recadrage), le cas est refusé
@@ -216,6 +233,7 @@ st.set_page_config(page_title="Évaluation de segmentations artérielles", layou
 _VIEWER_DIR = BASE_DIR / "mpr_viewer"
 _VIEWER_VERSION = hashlib.md5(
     (_VIEWER_DIR / "index.html").read_bytes() + (_VIEWER_DIR / "mpr_core.js").read_bytes()
+    + (_VIEWER_DIR / "formation.js").read_bytes()
 ).hexdigest()[:8]
 _viewer = components.declare_component(f"mpr_viewer_{_VIEWER_VERSION}", path=str(_VIEWER_DIR))
 
@@ -309,6 +327,143 @@ def ordered_cases(playlist: list[str], observer: str, run_id: str) -> tuple[list
 def build_case(entry: str) -> dict:
     image, seg = split_entry(entry)
     return load_case(image, seg, margin=CROP_MARGIN_VOX, max_voxels=MAX_VOXELS)
+
+
+# --------------------------------------------------------------------------- #
+# Formation (03/12/2026, Fakhrielddine Bader, Florent Autrusseau)
+# --------------------------------------------------------------------------- #
+_SEG_FILE = re.compile(r"\.(nii(\.gz)?|nrrd)$", re.IGNORECASE)
+
+
+def formation_key(path) -> str:
+    """Nom du cas d'un fichier d'annotation : « cas007_<cas>_corrige.nii.gz » -> « <cas> ».
+    Sert seulement à reconnaître le même patient chez les deux experts : il n'est jamais affiché."""
+    return re.sub(r"_corrige$", "", re.sub(r"^cas\d+_", "", clean_stem(str(path))))
+
+
+def formation_experts() -> list[str]:
+    """Les deux experts (sous-dossiers de FORMATION_DIR) affichés, dans l'ordre des colonnes."""
+    if not FORMATION_DIR.is_dir():
+        return []
+    wanted = [x.strip() for x in os.environ.get("BLEB_FORMATION_EXPERTS", "").split(",") if x.strip()]
+    names = wanted or sorted(d.name for d in FORMATION_DIR.iterdir() if d.is_dir() and not d.name.startswith("."))
+    return [n for n in names if (FORMATION_DIR / n).is_dir()][:2]
+
+
+def formation_cases(experts: list[str]) -> list[dict]:
+    """Cas communs (triés), puis cas propres à chaque expert, mis côte à côte dans l'ordre (colonne vide si un expert
+    en a moins). Chaque cas : {"commun": bool, "files": [fichier de l'expert 1 ou None, fichier de l'expert 2 ou None]}."""
+    files = []
+    for e in experts:
+        found = {}
+        for f in sorted((FORMATION_DIR / e).iterdir()):
+            if f.is_file() and _SEG_FILE.search(f.name):
+                found.setdefault(formation_key(f), str(f))
+        files.append(found)
+    a, b = files
+    common = sorted(set(a) & set(b))
+    only = [sorted(set(a) - set(b)), sorted(set(b) - set(a))]
+    cases = [{"commun": True, "files": [a[k], b[k]]} for k in common]
+    for n in range(max(len(only[0]), len(only[1]))):
+        cases.append({"commun": False, "files": [(a, b)[s][only[s][n]] if n < len(only[s]) else None for s in (0, 1)]})
+    return cases
+
+
+@st.cache_resource(show_spinner="Chargement des annotations…", max_entries=4)
+def build_formation(files: tuple, common: bool) -> list:
+    """Volumes recadrés des deux annotations (None pour une colonne vide). Cas commun sur la même grille : recadrage
+    commun (même boîte), pour que les deux vues 3D aient le même repère et tournent ensemble."""
+    vols = []
+    for f in files:
+        if f is None:
+            vols.append(None)
+            continue
+        raw, aff, _ = read_volume(f)
+        ras, spacing, _ = to_ras(to_label_array(raw), aff)
+        vols.append((ras, spacing))
+    shared = None
+    if common and all(vols) and vols[0][0].shape == vols[1][0].shape:
+        shared = crop_bounds((vols[0][0] > 0) | (vols[1][0] > 0), CROP_MARGIN_VOX)
+    panes = []
+    for v in vols:
+        if v is None:
+            panes.append(None)
+            continue
+        lo, hi = shared or crop_bounds(v[0] > 0, CROP_MARGIN_VOX)
+        crop = np.ascontiguousarray(v[0][tuple(slice(x, y) for x, y in zip(lo, hi))])
+        if crop.size > MAX_VOXELS:
+            raise ValueError(f"volume recadré trop grand ({crop.size:,} voxels)")
+        panes.append({"dims": [int(x) for x in crop.shape], "spacing": [float(x) for x in v[1]], "labels_gz": pack(crop),
+                      "present": sorted(int(x) for x in np.unique(crop) if x != 0), "n_blebs": n_blebs_in(crop)})
+    return panes
+
+
+def formation_button(key: str):
+    """Bouton d'accès à la formation, en bas de l'écran d'accueil (sans identifiant)."""
+    st.divider()
+    st.caption("Non-experts : avant de commencer, vous pouvez voir des blebs annotés par les experts (lecture seule).")
+    if st.button("🎓 Formation : voir les blebs annotés par les experts", key=key):
+        st.session_state["formation"] = True
+        st.rerun()
+
+
+def formation_page():
+    """Annotations des deux experts côte à côte, en 3D, en lecture seule. Le nom du patient n'est jamais affiché."""
+    st.subheader("🎓 Formation : blebs annotés par les experts")
+    if st.button("← Quitter la formation"):
+        st.session_state["formation"] = False
+        st.rerun()
+    experts = formation_experts()
+    if len(experts) < 2:
+        st.warning(f"Annotations de formation introuvables : le dossier `{FORMATION_DIR}` doit contenir un sous-dossier "
+                   "par expert (par exemple `JB/` et `VL/`), avec ses segmentations (.nii.gz).")
+        return
+    cases = formation_cases(experts)
+    if not cases:
+        st.warning(f"Aucune segmentation dans les dossiers {', '.join(experts)} de `{FORMATION_DIR}`.")
+        return
+    n_common = sum(c["commun"] for c in cases)
+    idx = min(max(int(st.session_state.get("formation_idx", 0)), 0), len(cases) - 1)
+    case = cases[idx]
+    if case["commun"]:
+        st.markdown(f"**Cas commun {idx + 1} / {n_common}** — les deux experts ont annoté le même patient : "
+                    "les deux vues tournent et zooment ensemble.")
+    else:
+        st.markdown(f"**Cas différents {idx - n_common + 1} / {len(cases) - n_common}** — chaque expert a annoté un "
+                    "patient différent : les vues sont indépendantes.")
+    c1, c2, c3 = st.columns([1, 1, 3])
+    if c1.button("◀ Précédent", disabled=idx == 0, use_container_width=True):
+        st.session_state["formation_idx"] = idx - 1
+        st.rerun()
+    if c2.button("Suivant ▶", disabled=idx == len(cases) - 1, use_container_width=True):
+        st.session_state["formation_idx"] = idx + 1
+        st.rerun()
+    n_own = len(cases) - n_common
+    c3.caption(f"{n_common} cas commun{'s' if n_common > 1 else ''}, puis {n_own} cas différent{'s' if n_own > 1 else ''} "
+               "(un patient différent par expert).")
+    try:
+        vols = build_formation(tuple(case["files"]), case["commun"])
+    except ImportError as e:
+        st.error(f"Module manquant : `pip install {e.name}`")
+        return
+    except Exception as e:                                  # message sans chemin de fichier (nom du patient)
+        st.error(f"Impossible de charger les annotations de ce cas ({type(e).__name__}).")
+        return
+    present = sorted({lab for v in vols if v for lab in v["present"]})
+    panes = [None if v is None else {"title": experts[k], "subtitle": f"{v['n_blebs']} bleb" + ("s" if v["n_blebs"] > 1 else ""),
+                                     "dims": v["dims"], "spacing": v["spacing"], "labels_gz": v["labels_gz"]}
+             for k, v in enumerate(vols)]
+    viewer_component(
+        mode="formation",
+        scene_id=f"formation|{idx}",
+        panes=panes,
+        sync=case["commun"],
+        classes=[{"id": lab, "name": label_info(lab)[0], "color": label_info(lab)[1]} for lab in present],
+        viewer_version=_VIEWER_VERSION,
+        height=FORMATION_HEIGHT,
+        key="formation_viewer",
+        default=None,
+    )
 
 
 def export_edited(observer: str, run_id: str, case_no: int, entry: str, labels_gz, case: dict) -> dict:
@@ -609,11 +764,18 @@ with st.sidebar:
         st.warning("nibabel n'est pas installé : lecture des NIfTI et export impossibles (`pip install nibabel`).")
     rt.admin_panel(st, OUTPUT_DIR, STUDY_RESULTS_DIR, STUDY_RATINGS_FILE)  # téléchargement de tous les résultats, resultats/libres/ compris (si ADMIN_PASSWORD est défini)
 
+if started:
+    st.session_state["formation"] = False
+elif st.session_state.get("formation"):           # formation : sans identifiant, avant tout test (03/12/2026)
+    formation_page()
+    st.stop()
 if not observer:
     st.info("Saisissez votre identifiant dans la barre latérale pour commencer.")
+    formation_button("formation_accueil")
     st.stop()
 if not started:
     st.info("Cliquez sur « Démarrer le test » (ou « Reprendre le test ») dans la barre latérale.")
+    formation_button("formation_avant_test")
     st.stop()
 if not free_id and not Path(playlist_path).exists():
     st.error(f"Playlist introuvable : {playlist_path}")

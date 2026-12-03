@@ -13,3 +13,6 @@ __pycache__/
 notes_observateurs*.csv
 notes_libres*.csv
 resultats/
+
+# Annotations des experts pour la formation (données de patients) : jamais dans le dépôt public
+formation/

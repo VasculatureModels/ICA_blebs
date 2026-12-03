@@ -130,6 +130,7 @@
 </div>
 
 <script src="mpr_core.js"></script>
+<script src="formation.js"></script>
 <script>
 "use strict";
 
@@ -241,6 +242,8 @@ const CROSS_COLOR = "rgba(255,255,255,0.75)";   // réticule de navigation (2D) 
 
 async function build(args) {
   if (S) S.teardown();
+  if (Formation.state) { Formation.state.teardown(); }                 // retour du mode formation au viewer complet
+  $("wrap").style.display = ""; if ($("formation")) $("formation").style.display = "none";
   const BLEB = args.bleb_label, PARENT = args.parent_label, editable = !!args.editable;
   const MAXB = args.max_bleb_labels || 8;
   const PALETTE = args.bleb_palette || ["#ffd700", "#00e5ff", "#ff4dd2", "#7cfc00", "#ff8c00", "#b388ff", "#ff5252", "#40e0b0"];
@@ -1173,6 +1176,12 @@ window.addEventListener("message", (ev) => {
   ST.height(args.height || 800);
   if (currentSceneId === args.scene_id) return;     // relance du script : on garde les vues et les corrections
   currentSceneId = args.scene_id;
+  if (args.mode === "formation") {                 // formation (03/12/2026) : deux vues 3D en lecture seule, voir formation.js
+    if (S) { S.teardown(); S = null; }
+    if ($("formation")) $("formation").style.display = "";
+    Formation.render(args).catch((err) => { console.error(err); });
+    return;
+  }
   build(args).catch((err) => { showMessage("Erreur du viewer : " + err.message); console.error(err); });
 });
 ST.ready();
