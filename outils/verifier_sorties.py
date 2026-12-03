@@ -7,8 +7,11 @@ Historique :
     02/12/2026, Fakhrielddine Bader : correction de la segmentation initiale en phase 2 (outil « Corriger l'anévrisme /
     les artères ») : R3 ne s'applique plus quand le cas la déclare (segmentation_modifiee = oui), R9 vérifie alors les
     nombres de voxels déclarés ; R6 accepte qu'un voxel d'un bleb supprimé ait ensuite été corrigé (fond ou artère).
+    03/12/2026, Fakhrielddine Bader : passations hors étude (identifiants libres, GLOB…, FULL) : l'observateur est
+    cherché dans notes_observateurs.csv, puis dans notes_libres.csv.
 
-Lecture seule. Pour une passation (observateur + session), l'outil relit notes_observateurs.csv, chaque NIfTI
+Lecture seule. Pour une passation (observateur + session), l'outil relit notes_observateurs.csv (ou notes_libres.csv
+pour un identifiant hors étude), chaque NIfTI
 résultat et la pré-segmentation d'origine, puis contrôle cas par cas :
 
   R1  fichier    : la phase 2 a un NIfTI résultat (export_nifti = ok) et il existe sur le disque.
@@ -152,11 +155,16 @@ def check_case(r1: Optional[Dict], r2: Optional[Dict]) -> List[str]:
 
 
 def verify(sorties: Path, observateur: str, session: Optional[str] = None, out=print) -> Dict:
-    notes = Path(sorties).expanduser() / "notes_observateurs.csv"
-    if not notes.exists():
-        raise FileNotFoundError(f"introuvable : {notes}")
-    with open(notes, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if r["observateur"] == observateur]
+    journals = [Path(sorties).expanduser() / n for n in ("notes_observateurs.csv", "notes_libres.csv")]
+    if not any(j.exists() for j in journals):
+        raise FileNotFoundError(f"introuvable : {journals[0]} (ni {journals[1].name})")
+    rows = []
+    for notes in journals:                      # étude d'abord, puis identifiants hors étude (libres, GLOB…, FULL)
+        if notes.exists():
+            with open(notes, newline="", encoding="utf-8") as f:
+                rows = [r for r in csv.DictReader(f) if r["observateur"] == observateur]
+            if rows:
+                break
     if not rows:
         raise ValueError(f"aucune réponse pour l'observateur {observateur!r}")
     session = session or sorted({r["session"] for r in rows})[-1]

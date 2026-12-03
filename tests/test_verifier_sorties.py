@@ -117,6 +117,25 @@ def test_full_session_is_saved_exactly():
         assert all(rows[k]["segmentation_modifiee"] == "non" for k in "ABCDE")
 
 
+def test_out_of_study_journal_is_read():
+    """Identifiant hors étude (libre, GLOB…, FULL ; 03/12/2026) : l'observateur est cherché dans notes_libres.csv."""
+    import shutil
+    with T.Workdir([]) as w:
+        w.add("A__ICA_1", two_blebs=True); w.add("E__ICA_1", no_bleb=True)
+        at = T.started_app("recette")
+        T.answer(at, 2); T.save(at, {"4": "supprime"})
+        T.answer(at, 0)
+        out = w.root / "sorties"
+        shutil.move(out / "notes_observateurs.csv", out / "notes_libres.csv")   # comme une passation hors étude
+        res = V.verify(out, "recette", out=lambda *a: None)
+        assert res["n_bad"] == 0 and len(res["report"]) == 2, res
+        try:
+            V.verify(out, "inconnu", out=lambda *a: None)
+            raise AssertionError("pas de refus")
+        except ValueError as e:
+            assert "aucune réponse" in str(e)
+
+
 def test_tampered_outputs_are_detected():
     with T.Workdir([]) as w:
         setup(w)

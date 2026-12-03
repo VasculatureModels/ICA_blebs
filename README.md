@@ -34,11 +34,14 @@ Observers launch the application **without any command-line arguments**, enter t
 |---|---|---|
 | `JB`, `GG`, `VL` (study) | Eligible cases: 50 cases = 20 shared + 30 observer-specific (fixed sampling) | `playlist_JB/GG/VL.txt` |
 | `GLOB`, `glob`, `GLOB-…` | The entire cohort, including both eligible and non-eligible cases | `playlist_globale.txt` |
+| `FULL`, `full` | All cases of its playlist (no random draw): 4 patients as full images, without cropping | `playlist_FULL.txt` |
 | Any other identifier (`TEST`, `LOUISE`, etc.) | Eligible cases | `playlist_eligibles.txt` |
 
 Case selection is deterministic and depends on the identifier: entering the same identifier always retrieves the same cases (allowing the assessment to be resumed), while a different identifier (`GLOB-2`, `TEST-2`, etc.) generates a different selection. The case order is shuffled for each assessment session.
 
-If `playlist_eligibles.txt` is missing, a free-access identifier draws cases from the three study playlists. If `playlist_globale.txt` is missing, the `GLOB` identifier is rejected.
+If `playlist_eligibles.txt` is missing, a free-access identifier draws cases from the three study playlists. If `playlist_globale.txt` is missing, the `GLOB` identifier is rejected; likewise for `FULL` without `playlist_FULL.txt`.
+
+**Full images (`FULL`).** The 4 patients are complete volumes (image, segmentation, segmentation with blebs), not 64³ crops, with exactly the same labels as the crops (arteries 1, aneurysm 2, one label per bleb from 3). They are produced on the computing PC by `cohort_tools/cas1_export_observer_full.py` (CAS1 repository, same options as the study crops; it also checks, voxel by voxel, that each full volume contains the study crop at its position). Copy its `images_full/` folder and `playlist_FULL.txt` next to `app_mpr.py`; both are listed in `.gitignore` (patient data, large files), so `FULL` only works where they are present. The viewer receives only the box around the labels plus 12 voxels; the corrected segmentation is saved in the full original volume. Responses are stored separately, like other identifiers not included in the study.
 
 Environment variables: `BLEB_FREE_N_CASES` (50), `BLEB_FREE_PLAYLIST`, `BLEB_GLOBAL_PLAYLIST`.
 
@@ -185,7 +188,8 @@ A case is "common" (and not shown) when the same `<case>` is found in two folder
 | `cas_exclus.txt` | Cases excluded from the study, with reasons and decisions |
 | `images/` | Cropped data: image, segmentation (arteries and aneurysm), and bleb pre-segmentation for each case |
 | `outils/tirer_jeux.py` | Study dataset generation; tests: `python tests/test_tirer_jeux.py` |
-| `outils/verifier_sorties.py` | Validation of assessment output files |
+| `outils/verifier_sorties.py` | Validation of assessment output files (study and out-of-study identifiers) |
+| `images_full/`, `playlist_FULL.txt` (local only, never in the repository) | Full images for the `FULL` identifier |
 | `formation/` (local only, never in the repository) | Expert annotations for the training mode, one subfolder per expert |
 | `pyproject.toml`, `requirements.txt` | Environment configuration (uv or pip); Streamlit Cloud uses `requirements.txt` |
 
@@ -233,4 +237,5 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Training mode for non-experts: "Training" button on the start screen, annotations of two experts side by side in 3D, read-only, common cases first with synchronized views, then different cases (`formation/` folder, never in the repository). Case title and "Previous case" / "Next case" buttons inside the window; full screen with a button or a double-click.
   - Training mode reduced to the cases annotated by a single expert, one anonymous view per case (no expert name, no common cases).
   - "− Neck" / "+ Neck" hidden by default (`BLEB_COLLET=1` shows it).
+  - `FULL` identifier: 4 patients as full images (no cropping), all cases of `playlist_FULL.txt`, results stored separately; `outils/verifier_sorties.py` also checks sessions of identifiers not included in the study (`notes_libres.csv`).
  

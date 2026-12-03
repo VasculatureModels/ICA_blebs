@@ -18,7 +18,7 @@ mode étude (19/11/2026) : chaque identifiant (JB, GG, VL) ouvre sa propre playl
 (20/11/2026) : tirage de cas parmi ceux de l'étude, résultats à part.
 Formation (03/12/2026) : bouton sur l'écran d'accueil, seulement les cas annotés par un seul expert, une vue par cas,
 ni le nom du patient ni celui de l'expert affichés, rien d'enregistré, bouton absent pendant un test.
-« − / + Collet » : masqué sauf avec BLEB_COLLET=1.
+« − / + Collet » : masqué sauf avec BLEB_COLLET=1. Identifiant FULL : tous les cas de playlist_FULL.txt, à part.
 Imprime RESUME : X OK, Y FAIL ; code de sortie 1 si au moins un échec. Les lignes « missing ScriptRunContext »
 affichées par Streamlit pendant les tests sont normales (application lancée sans serveur).
 """
@@ -578,6 +578,41 @@ def test_free_identifier_gets_random_cases_stored_apart():
             assert not list((out / "resultats").glob("resultats_*.csv"))  # rien à côté des passations de l'étude
     finally:
         del os.environ["BLEB_FREE_N_CASES"]
+
+
+def test_full_identifier_gets_all_cases_of_its_playlist_stored_apart():
+    """Identifiant FULL (03/12/2026) : tous les cas de playlist_FULL.txt (pas de tirage), résultats à part."""
+    sets = {"JB": ["C1__ICA_1"], "GG": ["G1__ICA_1"], "VL": ["V1__ICA_1"]}
+    with StudyWorkdir(sets) as w:
+        (w.root / "images_full").mkdir()
+        lines = []
+        for c in ("F1__ICA_1", "F2__ICA_1", "F3__ICA_1"):
+            lines += [ln.replace("images/", "images_full/") for ln in write_case(w.root / "images_full", c)]
+        (w.root / "playlist_FULL.txt").write_text("# images complètes\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        out = w.root / "sorties"
+        at = started_app("full")                                   # casse ignorée
+        warn = " ".join(x.value for x in at.sidebar.warning)
+        assert "hors étude" in warn and "images complètes" in warn and "tirés au hasard" not in warn, warn
+        assert "Cas 1 / 3" in phase(at)
+        for _ in range(3):
+            answer(at, 0)
+        assert any("Merci" in t.value for t in at.title)
+        with open(out / "notes_libres.csv", newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        assert {r["observateur"] for r in rows} == {"FULL"}
+        seen = {Path(r["segmentation"]).name.split(".")[0].replace("_blebs", "") for r in rows}
+        assert seen == {"F1__ICA_1", "F2__ICA_1", "F3__ICA_1"}, seen     # tous les cas, sans tirage
+        assert all("images_full" in r["segmentation"] for r in rows)
+        assert not (out / "notes_observateurs.csv").exists()               # rien dans le journal de l'étude
+        assert len(list((out / "resultats" / "libres").glob("resultats_FULL_*.csv"))) == 1
+
+
+def test_full_identifier_without_its_playlist_is_blocked():
+    with StudyWorkdir({"JB": ["C1__ICA_1"], "GG": ["G1__ICA_1"], "VL": ["V1__ICA_1"]}) as w:
+        at = new_app("FULL")
+        assert any("playlist_FULL.txt" in e.value and "pas encore disponible" in e.value for e in at.sidebar.error), \
+            [e.value for e in at.sidebar.error]
+        assert not (w.root / "sorties" / "notes_libres.csv").exists()
 
 
 def _free_session(w, typed, n):
