@@ -152,7 +152,8 @@ The start screen (before any identifier is entered, or before "Start Test") has 
 - **Order:** first the cases annotated by both experts (common cases), then the cases annotated by only one of them (different cases).
 - **Common cases:** the two annotations of the same patient are shown side by side, and the views are synchronized: rotating, zooming or panning one view does the same in the other.
 - **Different cases:** each column shows its own case; the views are independent.
-- **Display:** the arteries, the aneurysm and the blebs can be hidden (in both views at once); "Reset views" returns to the front view. The patient name is never displayed.
+- **Display:** the window shows the case ("Common case 3 / 20 — …"), the two views, and "Previous case" / "Next case" buttons at the bottom. The arteries, the aneurysm and the blebs can be hidden (in both views at once); "Reset views" returns to the front view. The patient name is never displayed.
+- **Full screen:** "⛶ Full screen" button at the top right, or double-click in the window; a second double-click (or the button) returns to the normal size. Changing case keeps the full screen.
 
 **Data.** Put the annotations in a `formation/` folder next to `app_mpr.py` (or set `BLEB_FORMATION_DIR`), with one subfolder per expert, for example:
 
@@ -230,5 +231,5 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Phase 2: "− Neck" / "+ Neck" buttons in the bleb tools move the neck between the bleb and the aneurysm by one layer of voxels, in 3D. The bleb keeps its colour; after the first click, the layer that "+" would add is shown in white. Option "only around the crosshair".
   - Every tool (bleb or aneurysm / arteries correction) opens in Navigation mode instead of the brush.
   - Summary of the aneurysm / arteries correction reworded in plain words.
-  - Training mode for non-experts: "Training" button on the start screen, annotations of two experts side by side in 3D, read-only, common cases first with synchronized views, then different cases (`formation/` folder, never in the repository).
+  - Training mode for non-experts: "Training" button on the start screen, annotations of two experts side by side in 3D, read-only, common cases first with synchronized views, then different cases (`formation/` folder, never in the repository). Case title and "Previous case" / "Next case" buttons inside the window; full screen with a button or a double-click.
  

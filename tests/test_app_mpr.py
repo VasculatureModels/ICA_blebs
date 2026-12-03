@@ -709,28 +709,40 @@ def test_formation_from_the_start_screen_common_cases_then_different_ones():
         at.session_state["_test_viewer_value"] = None             # les tests lisent les arguments envoyés au viewer
         at.run()
         assert "Formation" in at.subheader[0].value
+        def go(d):                                               # clic « Cas suivant » / « Cas précédent » du viewer
+            _CLICK[0] += 1
+            at.session_state["_test_viewer_value"] = {"nav": d, "t": _CLICK[0]}
+            at.run()
+            assert not at.exception, at.exception
+            at.run()                                             # valeur gardée par Streamlit : pas de second saut
+
+        assert not [b for b in at.button if "Suivant" in b.label or "Précédent" in b.label]   # dans le viewer
         seen = []
         for step in range(4):
             args = at.session_state["_test_viewer_args"]
             panes = args["panes"]
             text = all_text(at)
-            assert "RCAN" not in text and "corrige" not in text, text     # nom du patient jamais affiché
+            assert "RCAN" not in text and "corrige" not in text and "cas communs, puis" not in text, text
             assert args["mode"] == "formation"
             if args["sync"]:                                     # cas commun : même grille, donc même repère 3D
                 assert panes[0]["dims"] == panes[1]["dims"], panes
-            seen.append((next(m.value for m in at.markdown if "Cas " in m.value).split("**")[1], args["sync"],
+            seen.append((args["case_title"], args["sync"], args["has_prev"], args["has_next"],
                          [p["title"] if p else None for p in panes], [p["subtitle"] if p else None for p in panes]))
             if step < 3:
-                button(at, "Suivant").click().run()
+                go(1)
         assert seen == [                                         # cas communs d'abord, puis cas différents
-            ("Cas commun 1 / 2", True, ["EXA", "EXB"], ["1 bleb", "2 blebs"]),
-            ("Cas commun 2 / 2", True, ["EXA", "EXB"], ["2 blebs", "1 bleb"]),
-            ("Cas différents 1 / 2", False, ["EXA", "EXB"], ["0 bleb", "1 bleb"]),
-            ("Cas différents 2 / 2", False, [None, "EXB"], [None, "1 bleb"]),
+            ("Cas commun 1 / 2", True, False, True, ["EXA", "EXB"], ["1 bleb", "2 blebs"]),
+            ("Cas commun 2 / 2", True, True, True, ["EXA", "EXB"], ["2 blebs", "1 bleb"]),
+            ("Cas différents 1 / 2", False, True, True, ["EXA", "EXB"], ["0 bleb", "1 bleb"]),
+            ("Cas différents 2 / 2", False, True, False, [None, "EXB"], [None, "1 bleb"]),
         ], seen
-        assert button(at, "Suivant").disabled                     # dernier cas
-        button(at, "Précédent").click().run()
-        assert "Cas différents 1 / 2" in all_text(at)
+        go(1)                                                    # déjà au dernier cas : on y reste
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas différents 2 / 2"
+        go(-1)
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas différents 1 / 2"
+        go(-1); go(-1)
+        args = at.session_state["_test_viewer_args"]
+        assert args["case_title"] == "Cas commun 1 / 2" and "tournent et zooment ensemble" in args["case_text"], args["case_text"]
         button(at, "Quitter la formation").click().run()
         assert any("Saisissez votre identifiant" in i.value for i in at.info) and button(at, "Formation")
         assert not (w.root / "sorties").exists()                  # lecture seule : rien n'est écrit

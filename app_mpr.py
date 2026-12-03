@@ -85,7 +85,8 @@ Historique :
       affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
     - formation des non-experts : bouton « Formation » sur l'écran d'accueil, sans identifiant ; annotations de deux
       experts côte à côte, en 3D et en lecture seule ; cas communs d'abord (vues synchronisées), puis cas différents
-      (dossier formation/, jamais dans le dépôt).
+      (dossier formation/, jamais dans le dépôt) ; en-tête du cas, « Cas précédent » / « Cas suivant » et plein écran
+      (bouton ou double-clic) dans la fenêtre du viewer.
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
@@ -425,22 +426,13 @@ def formation_page():
     n_common = sum(c["commun"] for c in cases)
     idx = min(max(int(st.session_state.get("formation_idx", 0)), 0), len(cases) - 1)
     case = cases[idx]
+    # En-tête du cas et boutons « Cas précédent » / « Cas suivant » : dans la fenêtre du viewer (03/12/2026).
     if case["commun"]:
-        st.markdown(f"**Cas commun {idx + 1} / {n_common}** — les deux experts ont annoté le même patient : "
-                    "les deux vues tournent et zooment ensemble.")
+        case_title = f"Cas commun {idx + 1} / {n_common}"
+        case_text = "les deux experts ont annoté le même patient : les deux vues tournent et zooment ensemble"
     else:
-        st.markdown(f"**Cas différents {idx - n_common + 1} / {len(cases) - n_common}** — chaque expert a annoté un "
-                    "patient différent : les vues sont indépendantes.")
-    c1, c2, c3 = st.columns([1, 1, 3])
-    if c1.button("◀ Précédent", disabled=idx == 0, use_container_width=True):
-        st.session_state["formation_idx"] = idx - 1
-        st.rerun()
-    if c2.button("Suivant ▶", disabled=idx == len(cases) - 1, use_container_width=True):
-        st.session_state["formation_idx"] = idx + 1
-        st.rerun()
-    n_own = len(cases) - n_common
-    c3.caption(f"{n_common} cas commun{'s' if n_common > 1 else ''}, puis {n_own} cas différent{'s' if n_own > 1 else ''} "
-               "(un patient différent par expert).")
+        case_title = f"Cas différents {idx - n_common + 1} / {len(cases) - n_common}"
+        case_text = "chaque expert a annoté un patient différent : les vues sont indépendantes"
     try:
         vols = build_formation(tuple(case["files"]), case["commun"])
     except ImportError as e:
@@ -453,9 +445,13 @@ def formation_page():
     panes = [None if v is None else {"title": experts[k], "subtitle": f"{v['n_blebs']} bleb" + ("s" if v["n_blebs"] > 1 else ""),
                                      "dims": v["dims"], "spacing": v["spacing"], "labels_gz": v["labels_gz"]}
              for k, v in enumerate(vols)]
-    viewer_component(
+    nav = viewer_component(
         mode="formation",
         scene_id=f"formation|{idx}",
+        case_title=case_title,
+        case_text=case_text,
+        has_prev=idx > 0,
+        has_next=idx < len(cases) - 1,
         panes=panes,
         sync=case["commun"],
         classes=[{"id": lab, "name": label_info(lab)[0], "color": label_info(lab)[1]} for lab in present],
@@ -464,6 +460,11 @@ def formation_page():
         key="formation_viewer",
         default=None,
     )
+    # Le viewer renvoie {nav: -1 | 1, t} ; t distingue un nouveau clic de la valeur gardée par Streamlit.
+    if isinstance(nav, dict) and nav.get("nav") in (-1, 1) and nav.get("t") != st.session_state.get("formation_nav_t"):
+        st.session_state["formation_nav_t"] = nav.get("t")
+        st.session_state["formation_idx"] = min(max(idx + int(nav["nav"]), 0), len(cases) - 1)
+        st.rerun()
 
 
 def export_edited(observer: str, run_id: str, case_no: int, entry: str, labels_gz, case: dict) -> dict:

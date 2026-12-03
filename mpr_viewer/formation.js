@@ -3,10 +3,13 @@
  *
  * Deux vues 3D côte à côte, en lecture seule : les annotations de deux experts (une colonne par expert), pour former
  * des non-experts à la segmentation des blebs. On peut tourner (clic gauche), zoomer (molette ou clic milieu) et
- * déplacer (clic droit) ; rien ne peut être modifié : aucun pinceau, aucune gomme, aucune valeur renvoyée à Python.
+ * déplacer (clic droit) ; rien ne peut être modifié : aucun pinceau, aucune gomme. La seule valeur renvoyée à Python
+ * est la navigation : {nav: -1 | 1, t} quand on clique « Cas précédent » / « Cas suivant ».
+ * Plein écran : bouton en haut à droite, ou double-clic dans la fenêtre (un second double-clic en sort).
  *
  * args (envoyés par app_mpr.py) :
  *   mode = "formation", scene_id, height, classes : [{id, name, color}],
+ *   case_title, case_text : en-tête du cas (« Cas commun 3 / 20 » — explication), has_prev, has_next,
  *   panes : [ {title, subtitle, dims, spacing, labels_gz} | null, idem ]   (null : pas de cas dans cette colonne),
  *   sync  : true pour un cas commun (même patient vu par les deux experts, même grille) : tourner, zoomer ou déplacer
  *           une vue fait le même geste dans l'autre ; false pour deux cas différents.
@@ -17,6 +20,7 @@
 
 const Formation = (() => {
   let F = null;                                   // état de la scène affichée
+  let normalHeight = 720;                         // hauteur hors plein écran (la dernière reçue)
   const STYLE = `
     #formation { display: flex; flex-direction: column; width: 100%; background: #000; color: #eee; }
     #formation .fbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 6px 10px; background: #1c1c1e; font-size: 13px; }
@@ -35,6 +39,15 @@ const Formation = (() => {
     #formation .fview { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     #formation .fview canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
     #formation .fempty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #888; }
+    #formation .fcase { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #26262a; font-size: 14px; }
+    #formation .fcase b { color: #fff; white-space: nowrap; }
+    #formation .fcase span { color: #ccc; }
+    #formation .fcase button, #formation .fnav button { background: #3a3a3e; color: #eee; border: 1px solid #666; border-radius: 4px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+    #formation .fcase button { margin-left: auto; white-space: nowrap; }
+    #formation .fnav { display: flex; justify-content: center; gap: 12px; padding: 7px; background: #1c1c1e; }
+    #formation .fnav button { min-width: 150px; }
+    #formation button:disabled { opacity: 0.4; cursor: default; }
+    #formation:fullscreen { width: 100vw; height: 100vh !important; }
   `;
   const GROUPS = [                                // cases « Afficher » : communes aux deux vues
     { key: "art", name: "Artères", test: (lab) => lab === 1 },
@@ -54,14 +67,31 @@ const Formation = (() => {
     ensureStyle();
     $("wrap").style.display = "none";
     const H = args.height || 720;
+    normalHeight = H;
     ST.height(H);
     let root = $("formation");
-    if (!root) { root = document.createElement("div"); root.id = "formation"; document.body.appendChild(root); }
-    root.style.height = H + "px";
+    if (!root) {
+      root = document.createElement("div"); root.id = "formation"; document.body.appendChild(root);
+      // Plein écran : le cadre garde sa taille, la fenêtre de formation occupe l'écran ; changer de cas n'en sort pas
+      // (seul le contenu de #formation est remplacé).
+      document.addEventListener("fullscreenchange", () => {
+        const full = document.fullscreenElement === root;
+        root.style.height = full ? "100vh" : normalHeight + "px";
+        const b = $("fFull"); if (b) b.textContent = full ? "✕ Quitter le plein écran" : "⛶ Plein écran";
+      });
+      root.addEventListener("dblclick", (ev) => {
+        if (ev.target.closest("button, input, label")) return;      // double-clic sur un bouton ou une case : rien
+        toggleFull(root);
+      });
+    }
+    root.style.height = document.fullscreenElement === root ? "100vh" : H + "px";
     const colors = {};
     for (const c of args.classes || []) colors[c.id] = { hex: c.color, name: c.name };
     const sync = !!args.sync;
+    const full = document.fullscreenElement === root;
     root.innerHTML = `
+      <div class="fcase"><b id="fCaseT"></b><span id="fCaseD"></span>
+        <button id="fFull" title="Double-clic dans la fenêtre : plein écran / taille normale">${full ? "✕ Quitter le plein écran" : "⛶ Plein écran"}</button></div>
       <div class="fbar">
         <span>Afficher :</span>
         ${GROUPS.map((g) => `<label><input type="checkbox" data-g="${g.key}" checked> ${g.name}</label>`).join("")}
@@ -71,7 +101,11 @@ const Formation = (() => {
       </div>
       <div class="fcols">
         ${[0, 1].map((k) => `<div class="fcol"><div class="fhead" id="fHead${k}"></div><div class="fview" id="fView${k}"></div></div>`).join("")}
-      </div>`;
+      </div>
+      <div class="fnav"><button id="fPrev">◀ Cas précédent</button><button id="fNext">Cas suivant ▶</button></div>`;
+    $("fCaseT").textContent = args.case_title || "";
+    $("fCaseD").textContent = args.case_text ? "— " + args.case_text : "";
+    $("fPrev").disabled = !args.has_prev; $("fNext").disabled = !args.has_next;
     const visible = { art: true, anv: true, bleb: true };
     const cleanups = [];
     const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); cleanups.push(() => el.removeEventListener(ev, fn, opt)); };
@@ -84,6 +118,13 @@ const Formation = (() => {
       },
     };
     const state = F;
+    on($("fFull"), "click", () => toggleFull(root));
+    const nav = (d) => {                          // un clic = un envoi ; les boutons attendent le cas suivant
+      $("fPrev").disabled = $("fNext").disabled = true;
+      ST.value({ nav: d, t: Date.now() + Math.random() });
+    };
+    on($("fPrev"), "click", () => nav(-1));
+    on($("fNext"), "click", () => nav(1));
 
     try { await loadLibs(); } catch (e) {
       root.querySelector(".fcols").innerHTML = '<div class="fempty">three.js est introuvable : la vue 3D ne peut pas être affichée.</div>';
@@ -175,6 +216,10 @@ const Formation = (() => {
     on($("fHome"), "click", () => panes.forEach(home));
     root.querySelectorAll("input[data-g]").forEach((cb) => on(cb, "change", () => { visible[cb.dataset.g] = cb.checked; panes.forEach(rebuild); }));
     state.ready = true;
+  }
+  function toggleFull(root) {
+    if (document.fullscreenElement === root) { document.exitFullscreen().catch(() => {}); return; }
+    if (root.requestFullscreen) root.requestFullscreen().catch((e) => console.warn("Plein écran refusé :", e));
   }
   return { render, get state() { return F; } };
 })();
