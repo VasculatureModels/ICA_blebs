@@ -126,6 +126,9 @@ with Banc() as b:
           b.fr.evaluate("document.getElementById('segBrushes').style.display") == "" and
           b.fr.evaluate("document.getElementById('toolTitle').textContent") == "Correction : anévrisme et artères" and
           b.fr.evaluate("[...document.querySelectorAll('#segBrushes button')].map(x => x.textContent.trim())") == ["Anévrismes", "Artères"])
+    check("3. l'outil s'ouvre en Navigation (03/12/2026 : rien n'est peint par erreur)",
+          b.fr.evaluate("document.querySelector('#modes button.on').dataset.mode") == "navigate")
+    mode(b, "paint")
     if has3d:   # en mode pinceau, clic gauche = pinceau, la rotation passe au clic droit
         e1 = oeil(b); glisser_3d(b, 100, 0, x0=0.08, y0=0.1)
         check("3. mode pinceau : glisser à gauche hors de l'objet ne tourne pas la vue", angle(e1, oeil(b)) < 0.5)

@@ -808,7 +808,7 @@ async function build(args) {
       const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = classes[id].hex;
       const tx = document.createElement("span"); tx.textContent = classes[id].name;
       b.append(sw, tx); box.appendChild(b);
-      on(b, "click", () => { segLabel = id; setBrush(id); if (mode === "navigate") setMode("paint"); });
+      on(b, "click", () => { segLabel = id; setBrush(id); });   // choisir le label ne passe pas au pinceau (03/12/2026)
     }
   }
   function setBrush(id) { brushLabel = id; renderBrushChoices(); renderSegBrushes(); updateStats(); updateCursor3D(); requestDraw(); }
@@ -984,9 +984,9 @@ async function build(args) {
         t.appendChild(sw); t.appendChild(document.createTextNode("Retouche : " + classes[id].name));
         setBrush(id);
       }
-      // Bleb (retouche ou dessin) : on commence en Navigation, le pinceau se choisit ensuite (03/12/2026, F. Bader) ;
-      // correction de l'anévrisme et des artères : pinceau, comme avant. setMode met aussi à jour l'aide.
-      setMode(activeSeg ? (mode === "navigate" ? "paint" : mode) : "navigate");
+      // Tout outil (bleb retouché ou dessiné, correction de l'anévrisme et des artères) s'ouvre en Navigation : le
+      // pinceau se choisit ensuite, pour ne rien peindre par erreur (03/12/2026, F. Bader). setMode met aussi à jour l'aide.
+      setMode("navigate");
       refreshSave();
     };
     // --- « − Collet » / « + Collet » pour un bleb (03/12/2026, Fakhrielddine Bader, Florent Autrusseau) -------------

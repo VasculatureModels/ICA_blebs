@@ -120,7 +120,7 @@ with Banc() as b:
           b.fr.evaluate("document.getElementById('neckBox').style.display") == "none" and not b.fr.evaluate("!!S.neck"))
     b.fr.evaluate("document.querySelector('#segBrushes button[data-label=\"1\"]').click()")
     check("4. outil Artères : pas de boutons collet", b.fr.evaluate("document.getElementById('neckBox').style.display") == "none")
-    check("4. outil anévrisme / artères : le pinceau reste le mode de départ", mode_actif(b) == "paint", mode_actif(b))
+    check("4. outil anévrisme / artères : s'ouvre en Navigation, choisir « Artères » ne passe pas au pinceau", mode_actif(b) == "navigate", mode_actif(b))
     b.fr.evaluate("document.getElementById('segEdit').click()")
 
     # ------------------------------------------------------------------ 5. enregistrement

@@ -79,7 +79,7 @@ Historique :
     03/12/2026, Fakhrielddine Bader :
     - phase 2 : « − Collet » / « + Collet » pour un bleb (retouché ou nouveau) : chaque clic déplace d'une couche de
       voxels, en 3D, le collet entre le bleb et l'anévrisme ; la couche que « + » ajouterait est en blanc, le bleb garde
-      sa couleur ; un bleb s'ouvre en Navigation (plus au pinceau) ;
+      sa couleur ; tout outil (bleb, anévrisme / artères) s'ouvre en Navigation (plus au pinceau) ;
     - « Retoucher » ne reste plus allumé quand on passe à un autre outil (annulé s'il n'y a pas eu de retouche,
       affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
 
