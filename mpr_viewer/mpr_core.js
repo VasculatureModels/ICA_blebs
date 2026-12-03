@@ -274,13 +274,14 @@
     return MPR.endStroke(v);
   };
   // Voxels du collet (de part et d'autre du contact E / N), pour la surbrillance en 2D et en 3D.
-  MPR.neckMask = function (v, E, N, region) {
+  // onlyN : seulement le côté N, c'est-à-dire la couche que « + » ajouterait à E.
+  MPR.neckMask = function (v, E, N, region, onlyN) {
     const m = new Uint8Array(v.n);
     let any = 0;
     if (E === N) return null;
     forRegion(v, region, (idx, i, j, k) => {
       const c = v.labels[idx];
-      if ((c === E && touches(v, idx, i, j, k, N)) || (c === N && touches(v, idx, i, j, k, E))) { m[idx] = 1; any++; }
+      if ((!onlyN && c === E && touches(v, idx, i, j, k, N)) || (c === N && touches(v, idx, i, j, k, E))) { m[idx] = 1; any++; }
     });
     return any ? m : null;
   };

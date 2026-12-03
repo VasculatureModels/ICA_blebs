@@ -95,7 +95,11 @@ class Banc:
         }""", [nom, libelle])
 
     def peindre_axial(self, dx=0, dy=0):
-        """Clic gauche au centre de la vue axiale (+ décalage en pixels)."""
+        """Clic gauche au centre de la vue axiale (+ décalage en pixels). En Navigation (mode par défaut à l'ouverture d'un
+        bleb depuis le 03/12/2026), choisit d'abord le pinceau."""
+        self.fr.evaluate("""(() => { const nav = document.querySelector('#modes button[data-mode=navigate]');
+            if (nav && nav.classList.contains('on') && document.getElementById('edit').style.display !== 'none')
+              document.querySelector('#modes button[data-mode=paint]').click(); })()""")
         box = self.page.frame_locator("#f").locator("#pane-axial canvas").first.bounding_box()
         x, y = box["x"] + box["width"] / 2 + dx, box["y"] + box["height"] / 2 + dy
         self.page.mouse.move(x, y); self.page.mouse.down(); self.page.mouse.move(x + 3, y + 1); self.page.mouse.up()
