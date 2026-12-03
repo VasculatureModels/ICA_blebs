@@ -16,6 +16,9 @@ masque enregistré, verdict incohérent avec les corrections refusé) ; pas d'ap
 correction de la segmentation initiale (02/12/2026) : colonnes du CSV, masque enregistré, option BLEB_EDIT_SEG ;
 mode étude (19/11/2026) : chaque identifiant (JB, GG, VL) ouvre sa propre playlist ; identifiant libre
 (20/11/2026) : tirage de cas parmi ceux de l'étude, résultats à part.
+Formation (03/12/2026) : bouton sur l'écran d'accueil, seulement les cas annotés par un seul expert, une vue par cas,
+ni le nom du patient ni celui de l'expert affichés, rien d'enregistré, bouton absent pendant un test.
+« − / + Collet » : masqué sauf avec BLEB_COLLET=1. Identifiant FULL : tous les cas de playlist_FULL.txt, à part.
 Imprime RESUME : X OK, Y FAIL ; code de sortie 1 si au moins un échec. Les lignes « missing ScriptRunContext »
 affichées par Streamlit pendant les tests sont normales (application lancée sans serveur).
 """
@@ -323,6 +326,24 @@ def test_segmentation_correction_is_recorded():
         assert int((out == 3).sum()) == int((pre == 3).sum()) and int((out == 4).sum()) == int((pre == 4).sum())
 
 
+def test_neck_tools_only_with_bleb_collet_1():
+    old = os.environ.get("BLEB_COLLET")
+    os.environ["BLEB_COLLET"] = "1"
+    try:
+        with Workdir(["P1__ICA_1"], two_blebs=True):
+            at = started_app()
+            at.session_state["_test_viewer_value"] = None
+            at.run()
+            assert at.session_state["_test_viewer_args"]["neck_tools"] is False     # phase 1 : rien à corriger
+            answer(at, 2)
+            at.run()
+            assert at.session_state["_test_viewer_args"]["neck_tools"] is True
+    finally:
+        os.environ.pop("BLEB_COLLET", None)
+        if old is not None:
+            os.environ["BLEB_COLLET"] = old
+
+
 def test_viewer_gets_the_segmentation_tool_in_phase_2_only_unless_disabled():
     for env, expected in ((None, True), ("0", False)):
         old = os.environ.pop("BLEB_EDIT_SEG", None)
@@ -341,6 +362,7 @@ def test_viewer_gets_the_segmentation_tool_in_phase_2_only_unless_disabled():
                 assert args2["seg_edit"] is expected and args2["artery_label"] == 1, (env, args2["seg_edit"])
                 ids = {c["id"] for c in args2["classes"]}
                 assert {1, 2, 3, 4} <= ids, ids                               # pinceaux « Artères » et « Anévrismes »
+                assert args2["neck_tools"] is False                           # « − / + Collet » masqué par défaut
         finally:
             os.environ.pop("BLEB_EDIT_SEG", None)
             if old is not None:
@@ -558,6 +580,41 @@ def test_free_identifier_gets_random_cases_stored_apart():
         del os.environ["BLEB_FREE_N_CASES"]
 
 
+def test_full_identifier_gets_all_cases_of_its_playlist_stored_apart():
+    """Identifiant FULL (03/12/2026) : tous les cas de playlist_FULL.txt (pas de tirage), résultats à part."""
+    sets = {"JB": ["C1__ICA_1"], "GG": ["G1__ICA_1"], "VL": ["V1__ICA_1"]}
+    with StudyWorkdir(sets) as w:
+        (w.root / "images_full").mkdir()
+        lines = []
+        for c in ("F1__ICA_1", "F2__ICA_1", "F3__ICA_1"):
+            lines += [ln.replace("images/", "images_full/") for ln in write_case(w.root / "images_full", c)]
+        (w.root / "playlist_FULL.txt").write_text("# images complètes\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        out = w.root / "sorties"
+        at = started_app("full")                                   # casse ignorée
+        warn = " ".join(x.value for x in at.sidebar.warning)
+        assert "hors étude" in warn and "images complètes" in warn and "tirés au hasard" not in warn, warn
+        assert "Cas 1 / 3" in phase(at)
+        for _ in range(3):
+            answer(at, 0)
+        assert any("Merci" in t.value for t in at.title)
+        with open(out / "notes_libres.csv", newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        assert {r["observateur"] for r in rows} == {"FULL"}
+        seen = {Path(r["segmentation"]).name.split(".")[0].replace("_blebs", "") for r in rows}
+        assert seen == {"F1__ICA_1", "F2__ICA_1", "F3__ICA_1"}, seen     # tous les cas, sans tirage
+        assert all("images_full" in r["segmentation"] for r in rows)
+        assert not (out / "notes_observateurs.csv").exists()               # rien dans le journal de l'étude
+        assert len(list((out / "resultats" / "libres").glob("resultats_FULL_*.csv"))) == 1
+
+
+def test_full_identifier_without_its_playlist_is_blocked():
+    with StudyWorkdir({"JB": ["C1__ICA_1"], "GG": ["G1__ICA_1"], "VL": ["V1__ICA_1"]}) as w:
+        at = new_app("FULL")
+        assert any("playlist_FULL.txt" in e.value and "pas encore disponible" in e.value for e in at.sidebar.error), \
+            [e.value for e in at.sidebar.error]
+        assert not (w.root / "sorties" / "notes_libres.csv").exists()
+
+
 def _free_session(w, typed, n):
     """Passation complète d'un identifiant hors étude (« 0 bleb » partout) ; renvoie les cas vus et le bandeau."""
     at = started_app(typed)
@@ -643,6 +700,115 @@ def test_study_identifier_is_not_a_free_identifier():
 
 
 OBS_NAMES = {"JB": "Julien Boucherit", "GG": "Guillaume Geffroy", "VL": "Vincent L'Allinec"}
+
+
+# --------------------------------------------------------------------------- #
+# Formation (03/12/2026) : cas annotés par un seul expert, un par écran, anonymes, en lecture seule, sans identifiant
+# --------------------------------------------------------------------------- #
+def write_formation(root: Path) -> Path:
+    """Dossier de formation fictif : experts EXA et EXB (jamais les identifiants de l'étude), deux cas communs (retirés
+    de la formation), un cas propre à EXA et deux à EXB. Noms comme les sorties de l'application (« casNNN_<cas>_corrige.nii.gz »)."""
+    import nibabel as nib
+    n = 24
+    x, y, z = np.mgrid[:n, :n, :n]
+
+    def seg(blebs):
+        s = np.zeros((n, n, n), np.uint8)
+        s[(y - 12) ** 2 + (z - 12) ** 2 <= 4] = 1
+        s[(x - 12) ** 2 + (y - 17) ** 2 + (z - 12) ** 2 <= 16] = 2
+        for k, cx in enumerate(blebs):
+            s[((x - cx) ** 2 + (y - 21) ** 2 + (z - 12) ** 2 <= 4)] = 3 + k
+        return s
+
+    files = {"EXA": {"cas003_RCAN_99_900_blebs_corrige": [12], "cas010_RCAN_99_901_blebs_corrige": [10, 14],
+                     "cas004_RCAN_99_902_blebs_corrige": []},
+             "EXB": {"cas021_RCAN_99_900_blebs_corrige": [12, 16], "cas002_RCAN_99_901_blebs_corrige": [10],
+                     "cas005_RCAN_99_903_blebs_corrige": [12], "cas006_RCAN_99_904_blebs_corrige": [11]}}
+    base = root / "formation"
+    for expert, cases in files.items():
+        (base / expert).mkdir(parents=True)
+        for name, blebs in cases.items():
+            nib.save(nib.Nifti1Image(seg(blebs), np.diag([0.4, 0.4, 0.4, 1])), str(base / expert / f"{name}.nii.gz"))
+    return base
+
+
+class Formation:
+    """BLEB_FORMATION_DIR pointe vers un dossier de formation fictif pendant le test."""
+
+    def __init__(self, root: Path, missing=False):
+        self.dir = root / "rien" if missing else write_formation(root)
+
+    def __enter__(self):
+        self._old = os.environ.get("BLEB_FORMATION_DIR")
+        os.environ["BLEB_FORMATION_DIR"] = str(self.dir)
+        return self
+
+    def __exit__(self, *exc):
+        if self._old is None:
+            os.environ.pop("BLEB_FORMATION_DIR", None)
+        else:
+            os.environ["BLEB_FORMATION_DIR"] = self._old
+
+
+def all_text(at) -> str:
+    parts = [e.value for kind in ("markdown", "caption", "subheader", "info", "warning", "error") for e in getattr(at, kind)]
+    return "\n".join(str(p) for p in parts) + "\n".join(b.label for b in at.button)
+
+
+def test_formation_shows_only_single_expert_cases_one_view_anonymous():
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root):
+        at = AppTest.from_file(APP, default_timeout=120)
+        at.run()
+        assert not at.exception, at.exception
+        button(at, "Formation").click().run()                    # sans identifiant
+        at.session_state["_test_viewer_value"] = None             # les tests lisent les arguments envoyés au viewer
+        at.run()
+        assert "Formation" in at.subheader[0].value
+
+        def go(d):                                               # clic « Cas suivant » / « Cas précédent » du viewer
+            _CLICK[0] += 1
+            at.session_state["_test_viewer_value"] = {"nav": d, "t": _CLICK[0]}
+            at.run()
+            assert not at.exception, at.exception
+            at.run()                                             # valeur gardée par Streamlit : pas de second saut
+
+        assert not [b for b in at.button if "Suivant" in b.label or "Précédent" in b.label]   # dans le viewer
+        seen = []
+        for step in range(3):
+            args = at.session_state["_test_viewer_args"]
+            text = all_text(at)
+            for hidden in ("RCAN", "corrige", "EXA", "EXB"):                     # ni patient ni expert affichés
+                assert hidden not in text, (hidden, text)
+            assert args["mode"] == "formation" and args["sync"] is False and args["case_text"] == ""
+            assert len(args["panes"]) == 1 and args["panes"][0]["title"] == "", args["panes"]
+            seen.append((args["case_title"], args["has_prev"], args["has_next"], args["panes"][0]["subtitle"]))
+            if step < 2:
+                go(1)
+        # cas communs (RCAN_99_900 et 901, annotés par EXA et EXB) retirés ; restent 902 (EXA), 903 et 904 (EXB)
+        assert seen == [("Cas 1 / 3", False, True, "0 bleb"), ("Cas 2 / 3", True, True, "1 bleb"),
+                        ("Cas 3 / 3", True, False, "1 bleb")], seen
+        go(1)                                                    # déjà au dernier cas : on y reste
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas 3 / 3"
+        go(-1)
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas 2 / 3"
+        button(at, "Quitter la formation").click().run()
+        assert any("Saisissez votre identifiant" in i.value for i in at.info) and button(at, "Formation")
+        assert not (w.root / "sorties").exists()                  # lecture seule : rien n'est écrit
+
+
+def test_formation_is_not_offered_during_a_test_and_missing_folder_is_explained():
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root):
+        at = new_app()
+        assert button(at, "Formation")                            # identifiant saisi, test pas encore démarré
+        at = started_app()
+        assert not [b for b in at.button if "Formation" in b.label]
+        assert "Phase 1/2" in phase(at)
+    with Workdir(["A__ICA_1"]) as w, Formation(w.root, missing=True):
+        at = AppTest.from_file(APP, default_timeout=120)
+        at.run()
+        button(at, "Formation").click().run()
+        assert not at.exception, at.exception
+        assert any("sous-dossier par expert" in m.value for m in at.warning), [m.value for m in at.warning]
 
 
 def main():

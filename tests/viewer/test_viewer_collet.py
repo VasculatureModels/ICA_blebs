@@ -56,7 +56,11 @@ COLLET = """(E) => {   // couche surlignée : labels présents ; sommets 3D blan
 
 
 with Banc() as b:
-    b.charger(args_phase2(lab, img, scene_id="collet_pm|1", seg_edit=True, artery_label=1))
+    b.charger(args_phase2(lab, img, scene_id="sans_collet|1", seg_edit=True, artery_label=1))
+    b.bouton_bleb("Bleb 1", "Retoucher")
+    check("0. par défaut (sans BLEB_COLLET=1) : pas de boutons collet", b.fr.evaluate("document.getElementById('neckBox').style.display") == "none")
+    b.bouton_bleb("Bleb 1", "Retoucher")
+    b.charger(args_phase2(lab, img, scene_id="collet_pm|1", seg_edit=True, artery_label=1, neck_tools=True))
     try:
         b.fr.wait_for_function("S.three && S.three.mesh", timeout=20000); has3d = True
     except Exception:

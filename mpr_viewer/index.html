@@ -130,6 +130,7 @@
 </div>
 
 <script src="mpr_core.js"></script>
+<script src="formation.js"></script>
 <script>
 "use strict";
 
@@ -241,6 +242,8 @@ const CROSS_COLOR = "rgba(255,255,255,0.75)";   // réticule de navigation (2D) 
 
 async function build(args) {
   if (S) S.teardown();
+  if (Formation.state) { Formation.state.teardown(); }                 // retour du mode formation au viewer complet
+  $("wrap").style.display = ""; if ($("formation")) $("formation").style.display = "none";
   const BLEB = args.bleb_label, PARENT = args.parent_label, editable = !!args.editable;
   const MAXB = args.max_bleb_labels || 8;
   const PALETTE = args.bleb_palette || ["#ffd700", "#00e5ff", "#ff4dd2", "#7cfc00", "#ff8c00", "#b388ff", "#ff5252", "#40e0b0"];
@@ -286,6 +289,8 @@ async function build(args) {
   // l'autorise (args.seg_edit), un outil à part corrige l'anévrisme (label PARENT) et les artères (label ARTERY), sans
   // jamais toucher un bleb. activeSeg : cet outil est ouvert (une seule correction à la fois : bleb OU segmentation).
   const segEdit = guided && !!args.seg_edit, ARTERY = args.artery_label || 1, SEG = "seg";
+  // « − / + Collet » : outil réservé à F. Bader, masqué sauf si l'application l'active (BLEB_COLLET=1, 03/12/2026).
+  const neckTools = guided && !!args.neck_tools;
   let activeSeg = false, segLabel = PARENT;
   // « + » / « − » au collet d'un bleb (03/12/2026) : neckMaskCur = couche de l'anévrisme au contact du bleb, celle que
   // « + » lui ajouterait (en blanc en 2D et en 3D) ; refreshNeck est défini en phase 2.
@@ -1004,7 +1009,7 @@ async function build(args) {
     const neckRegion = () => ($("neckLocal").checked ? { i: cur[0], j: cur[1], k: cur[2], r: radiusMm() } : null);
     on($("neckLocal"), "change", () => refreshNeck());
     refreshNeck = () => {
-      const pr = neckPair(), old = neckMaskCur;
+      const pr = neckTools ? neckPair() : null, old = neckMaskCur;
       $("neckBox").style.display = pr ? "" : "none";
       neckMaskCur = null; neckPairCur = pr;
       if (pr) {
@@ -1020,7 +1025,7 @@ async function build(args) {
       if (old || neckMaskCur) { update3DColors(); requestDraw(); }
     };
     const neckMove = (grow) => {
-      const pr = neckPair();
+      const pr = neckTools ? neckPair() : null;
       if (!pr) return;
       neckShown = true;
       const nMoved = MPR.moveNeck(v, pr.E, pr.N, grow, neckRegion());
@@ -1173,6 +1178,12 @@ window.addEventListener("message", (ev) => {
   ST.height(args.height || 800);
   if (currentSceneId === args.scene_id) return;     // relance du script : on garde les vues et les corrections
   currentSceneId = args.scene_id;
+  if (args.mode === "formation") {                 // formation (03/12/2026) : deux vues 3D en lecture seule, voir formation.js
+    if (S) { S.teardown(); S = null; }
+    if ($("formation")) $("formation").style.display = "";
+    Formation.render(args).catch((err) => { console.error(err); });
+    return;
+  }
   build(args).catch((err) => { showMessage("Erreur du viewer : " + err.message); console.error(err); });
 });
 ST.ready();
