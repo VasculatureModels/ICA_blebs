@@ -956,6 +956,9 @@ async function build(args) {
         x.classList.toggle("on", isV && !done); x.classList.toggle("done", done);
       }
     };
+    // Couche blanche cachée à l'ouverture d'un bleb ; elle apparaît au premier clic sur « + » ou « − » et reste jusqu'à
+    // la fermeture de l'outil (03/12/2026, F. Bader : affichée d'emblée, elle pouvait perturber les observateurs).
+    let neckShown = false;
     const showTools = (id) => {
       // Quitter l'outil d'un bleb sans l'avoir retouché annule « Retoucher » (sinon le bouton restait allumé) ;
       // s'il a été retouché, l'avis reste, affiché « Retoucher ✓ ».
@@ -965,7 +968,7 @@ async function build(args) {
       }
       activeSeg = id === SEG;
       activeBleb = activeSeg ? null : id;
-      $("neckMsg").textContent = "";
+      $("neckMsg").textContent = ""; neckShown = false;
       const open = id !== null;
       $("edit").style.display = open ? "block" : "none";
       $("modes").style.display = open ? "" : "none";
@@ -1005,9 +1008,9 @@ async function build(args) {
       neckMaskCur = null; neckPairCur = pr;
       if (pr) {
         const e = labelName(pr.E);
-        $("neckName").textContent = "Collet de " + e + " : « + » ajoute au bleb une couche de voxels de l'anévrisme " +
-          "(en blanc), « − » rend à l'anévrisme une couche du bleb.";
-        neckMaskCur = MPR.neckMask(v, pr.E, pr.N, neckRegion(), true);
+        $("neckName").textContent = "Collet de " + e + " : « + » ajoute au bleb une couche de voxels de l'anévrisme, " +
+          "« − » rend à l'anévrisme une couche du bleb." + (neckShown ? " En blanc : la couche que « + » ajouterait." : "");
+        neckMaskCur = neckShown ? MPR.neckMask(v, pr.E, pr.N, neckRegion(), true) : null;
         const any = !!MPR.neckMask(v, pr.E, pr.N, neckRegion());
         $("neckPlus").disabled = $("neckMinus").disabled = !any;
         $("neckPlus").title = $("neckMinus").title = any ? "" : (neckRegion() ?
@@ -1018,8 +1021,9 @@ async function build(args) {
     const neckMove = (grow) => {
       const pr = neckPair();
       if (!pr) return;
+      neckShown = true;
       const nMoved = MPR.moveNeck(v, pr.E, pr.N, grow, neckRegion());
-      if (!nMoved) { $("neckMsg").textContent = "Aucun voxel déplacé : pas de collet entre " + labelName(pr.E) + " et l'anévrisme."; return; }
+      if (!nMoved) { $("neckMsg").textContent = "Aucun voxel déplacé : pas de collet entre " + labelName(pr.E) + " et l'anévrisme."; refreshNeck(); return; }
       $("neckMsg").textContent = (grow ? "+ Collet : " : "− Collet : ") + nMoved + " voxel" + (nMoved > 1 ? "s" : "") +
         (grow ? " ajouté" + (nMoved > 1 ? "s" : "") + " au bleb." : " rendu" + (nMoved > 1 ? "s" : "") + " à l'anévrisme.");
       hint = ""; updateStats(); scheduleSend(); schedule3D(); requestDraw(); refreshSave();

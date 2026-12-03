@@ -134,7 +134,7 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
   - **Summary.** The panel shows, in plain words, how many voxels were added to and removed from the aneurysm and the arteries ("Segmentation modified — aneurysm: N voxels added, M removed; arteries: …").
 
   **"− Neck" / "+ Neck"** (bleb tools only: edited bleb and new bleb). Each click moves the neck between the bleb and the aneurysm by one layer of voxels (0.4 mm), in 3D, over its whole surface: "+" adds to the bleb the layer of the aneurysm that touches it, "−" gives one layer of the bleb back to the aneurysm. Only these two labels change, never the background or another component; each click is one stroke ("Undo" reverses it).
-  - The bleb always keeps its own colour; the layer that "+" would add is shown in white, in the 2D and 3D views (with the bleb hidden, its whole base is white).
+  - The bleb always keeps its own colour. After the first click on "+" or "−" (not when the tool opens), the layer that "+" would add is shown in white, in the 2D and 3D views (with the bleb hidden, its whole base is white), until the tool is closed.
   - "Only around the crosshair" restricts the move to a sphere around the crosshair, with the brush size as radius.
 
   Every tool ("Edit", "Draw", "+ New bleb", "Correct the aneurysm / arteries") opens in Navigation mode, so that nothing is painted by mistake; choose "Brush" or "Eraser" to edit (choosing "Aneurysms" or "Arteries" does not switch to the brush). The brush works in both views: in a 2D view it paints a disc in the displayed slice, in the 3D view a sphere around the clicked surface point; for a bleb it only takes voxels of the aneurysm.
@@ -208,7 +208,7 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - 3D view: free rotation, using a trackball written for the viewer instead of three.js OrbitControls, which stopped the rotation at the top and the bottom of the object.
 - **December 3, 2026 – Fakhrielddine Bader:**
   - Fixed: "Edit" stayed highlighted after switching to "+ New bleb". Only the open tool is highlighted; leaving a bleb without editing it cancels its "Edit", and an edited bleb is shown as "Edit ✓".
-  - Phase 2: "− Neck" / "+ Neck" buttons in the bleb tools move the neck between the bleb and the aneurysm by one layer of voxels, in 3D. The bleb keeps its colour; the layer that "+" would add is shown in white. Option "only around the crosshair".
+  - Phase 2: "− Neck" / "+ Neck" buttons in the bleb tools move the neck between the bleb and the aneurysm by one layer of voxels, in 3D. The bleb keeps its colour; after the first click, the layer that "+" would add is shown in white. Option "only around the crosshair".
   - Every tool (bleb or aneurysm / arteries correction) opens in Navigation mode instead of the brush.
   - Summary of the aneurysm / arteries correction reworded in plain words.
  

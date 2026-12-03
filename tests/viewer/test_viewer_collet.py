@@ -67,8 +67,12 @@ with Banc() as b:
     check("0. pas d'outil ouvert : bloc collet masqué", b.fr.evaluate("document.getElementById('neckBox').style.display") == "none")
     b.bouton_bleb("Bleb 1", "Retoucher")
     check("1. « Retoucher » : on commence en Navigation, pas au pinceau", mode_actif(b) == "navigate", mode_actif(b))
+    blancs0 = b.fr.evaluate(COLLET, 3)
+    check("1. à l'ouverture : rien en blanc, boutons collet actifs (03/12/2026)",
+          blancs0["n"] == 0 and blancs0["blancs"] == 0 and not b.fr.evaluate("document.getElementById('neckPlus').disabled"), str(blancs0))
+    cliquer(b, "neckPlus"); cliquer(b, "undo")                    # premier clic : la couche blanche apparaît
     c = b.fr.evaluate(COLLET, 3)
-    check("1. surlignée : la couche de l'anévrisme qui touche Bleb 1 (celle que « + » ajouterait)",
+    check("1. après un clic sur « + » : surlignée, la couche de l'anévrisme qui touche Bleb 1 (celle que « + » ajouterait)",
           c["n"] > 0 and c["labels"] == [2] and "Collet de Bleb 1" in texte(b, "neckName"), f"{c} {texte(b, 'neckName')[:40]}")
     if has3d:
         check("1. vue 3D : couche à ajouter en blanc, le bleb garde toute sa couleur", c["blancs"] > 0 and c["blancsBleb"] == 0, str(c))
@@ -109,8 +113,9 @@ with Banc() as b:
     check("3. nouveau bleb vide : pas de collet, boutons désactivés", b.fr.evaluate("document.getElementById('neckPlus').disabled && !S.neck"))
     b.page.wait_for_timeout(400); b.peindre_axial()                       # dessin sur l'anévrisme (coupe k = 28)
     avant = comptes(b); nouveau = 5
-    check("3. nouveau bleb dessiné : couche de l'anévrisme qui le touche surlignée", avant[nouveau] > 0 and b.fr.evaluate(COLLET, nouveau)["labels"] == [2])
+    check("3. nouveau bleb dessiné : toujours rien en blanc avant « + » / « − »", avant[nouveau] > 0 and b.fr.evaluate(COLLET, nouveau)["n"] == 0)
     cliquer(b, "neckPlus"); d = ecart(avant, comptes(b))
+    check("3. après « + » : couche de l'anévrisme qui touche le nouveau bleb en blanc", b.fr.evaluate(COLLET, nouveau)["labels"] == [2])
     check("3. « + » sur le nouveau bleb : il grandit dans l'anévrisme seulement", set(d) == {2, nouveau} and d[nouveau] > 0, str(d))
     b.fr.evaluate("[...document.querySelectorAll('#evalOpts .row button')].find(x => x.textContent === 'Supprimer' && x.closest('.row').previousElementSibling.textContent.includes('ajouté')).click()")
 
