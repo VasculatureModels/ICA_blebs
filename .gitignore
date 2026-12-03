@@ -13,10 +13,3 @@ __pycache__/
 notes_observateurs*.csv
 notes_libres*.csv
 resultats/
-
-# Annotations des experts pour la formation (données de patients) : jamais dans le dépôt public
-formation/
-
-# Images complètes de l'identifiant FULL (données de patients, gros fichiers) : produites sur le poste de calcul
-images_full/
-playlist_FULL.txt

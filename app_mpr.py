@@ -85,7 +85,7 @@ Historique :
     - « Retoucher » ne reste plus allumé quand on passe à un autre outil (annulé s'il n'y a pas eu de retouche,
       affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
     - formation des non-experts : bouton « Formation » sur l'écran d'accueil, sans identifiant ; les cas annotés par
-      un seul expert, un par écran, en 3D, en lecture seule et anonymes (dossier formation/, jamais dans le dépôt) ;
+      un seul expert, un par écran, en 3D, en lecture seule et anonymes (dossier formation/) ;
       « Cas précédent » / « Cas suivant » et plein écran (bouton ou double-clic) dans la fenêtre du viewer ;
     - « − / + Collet » masqué par défaut (BLEB_COLLET=1 l'affiche).
     - identifiant FULL : les 4 patients de playlist_FULL.txt en images complètes (sans découpe), résultats à part.
@@ -163,8 +163,9 @@ GLOBAL_PLAYLIST = Path(os.path.abspath(os.path.expanduser(
 # Identifiants à playlist fixe (03/12/2026) : hors étude (résultats à part, comme les identifiants libres), mais ils
 # reçoivent TOUS les cas d'une playlist donnée, sans tirage (l'ordre reste mélangé à chaque passation).
 #  - FULL : 4 patients en images complètes, sans découpe (images_full/, produit par l'outil CAS1
-#    cohort_tools/cas1_export_observer_full.py, mêmes labels que les découpes). Données de patients et gros fichiers :
-#    images_full/ et playlist_FULL.txt restent hors du dépôt (.gitignore). L'application n'envoie au navigateur que la
+#    cohort_tools/cas1_export_observer_full.py, mêmes labels que les découpes). images_full/ et playlist_FULL.txt sont
+#    dans le dépôt depuis le 03/12/2026 (décision de F. Bader, pour l'essai de F. Autrusseau sur l'application
+#    déployée). L'application n'envoie au navigateur que la
 #    boîte des labels + CROP_MARGIN_VOX, et l'export remet la correction dans le volume complet d'origine.
 FIXED_PLAYLISTS = {"FULL": ("playlist_FULL.txt", "les 4 patients en images complètes (sans découpe)")}
 FREE_RESULTS_DIR = RESULTS_DIR / "libres"
@@ -190,7 +191,7 @@ NECK_TOOLS = os.environ.get("BLEB_COLLET", "0").strip() == "1"
 # expert (par exemple JB/ et VL/), avec ses segmentations (.nii.gz, .nii ou .nrrd, par exemple les fichiers
 # « casNNN_<cas>_corrige.nii.gz » de resultats/corrections_<expert>_<session>/). Un cas est commun quand le même <cas>
 # est dans deux dossiers. BLEB_FORMATION_EXPERTS="JB,VL" choisit les sous-dossiers (sinon : tous).
-# Ce dossier contient des données de patients : il ne va jamais dans le dépôt (.gitignore).
+# Dossier dans le dépôt depuis le 03/12/2026 (décision de F. Bader, pour l'essai de F. Autrusseau sur l'application déployée).
 FORMATION_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_FORMATION_DIR", str(BASE_DIR / "formation")))))
 FORMATION_HEIGHT = 700
 EXPORT_NIFTI = True  # écrire le masque corrigé en NIfTI
