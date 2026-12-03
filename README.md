@@ -81,6 +81,12 @@ For calibration annotations where every pre-segmented bleb must be displayed, se
 BLEB_SKIP_PHASE2=0 uv run streamlit run app_mpr.py -- my_playlist.txt
 ```
 
+The "Correct the aneurysm / arteries" tool of phase 2 (see below) is enabled by default. Setting `BLEB_EDIT_SEG=0` removes it and restores exactly the protocol of the observer study (aneurysm and arteries locked):
+
+```bash
+BLEB_EDIT_SEG=0 uv run streamlit run app_mpr.py -- my_playlist.txt
+```
+
 To save the annotation results outside the repository directory:
 
 ```bash
@@ -117,17 +123,31 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
   - **"Edit"** displays the brush and eraser tools for that bleb only (default brush size: 1 mm, adjustable). The brush expands the bleb within the aneurysm, never overlapping another bleb; the eraser returns its voxels to the aneurysm label.
   - **"Delete"** immediately returns the bleb to the aneurysm label. The bleb disappears from view and its name is struck through. Clicking "Delete" a second time restores it.
   - Clicking a selected option a second time cancels it. Exiting "Edit" discards any modifications made to that bleb.
+  - Only the open tool is highlighted. Switching to another tool (another bleb, "+ New bleb", the aneurysm / arteries tool) without having edited the bleb cancels its "Edit"; if it was edited, the choice is kept and shown as "Edit ✓".
 
   **"+ New bleb"** adds a missing bleb, with "Draw" and "Delete" options. "Delete" immediately removes the entire added bleb; to create another one, click "+ New bleb" again. An added bleb left empty (never drawn, or with a brush stroke outside the aneurysm) prevents the assessment from being saved and triggers a warning.
 
+  **"Correct the aneurysm / arteries"** (below the bleb list) opens a separate tool to correct the initial segmentation, for example to clean the neck. It never modifies a bleb, and only one tool is open at a time (opening it closes the tools of a bleb, and the other way round; corrections already made are kept).
+  - **Brush.** Choose "Aneurysms" or "Arteries" above the tools. In the 2D views, the brush puts this label on the background or on the other label. In the 3D view, it only reassigns voxels between aneurysm and arteries; to add volume, paint in the 2D views.
+  - **Eraser.** Returns the voxels of the chosen label to the background.
+  - **"Reset aneurysm and arteries"** restores the initial segmentation without touching the blebs; "Undo" (Ctrl+Z) works as for the blebs.
+  - **Summary.** The panel shows, in plain words, how many voxels were added to and removed from the aneurysm and the arteries ("Segmentation modified — aneurysm: N voxels added, M removed; arteries: …").
+
+  **"− Neck" / "+ Neck"** (bleb tools only: edited bleb and new bleb). Each click moves the neck between the bleb and the aneurysm by one layer of voxels (0.4 mm), in 3D, over its whole surface: "+" adds to the bleb the layer of the aneurysm that touches it, "−" gives one layer of the bleb back to the aneurysm. Only these two labels change, never the background or another component; each click is one stroke ("Undo" reverses it).
+  - The bleb always keeps its own colour. After a click on "+" or "−" (not when the tool opens), the layer that "+" would add is shown in white, in the 2D and 3D views (with the bleb hidden, its whole base is white). It disappears when the tool is closed or when "Brush" or "Eraser" is chosen.
+  - "Only around the crosshair" restricts the move to a sphere around the crosshair, with the brush size as radius.
+
+  Every tool ("Edit", "Draw", "+ New bleb", "Correct the aneurysm / arteries") opens in Navigation mode, so that nothing is painted by mistake; choose "Brush" or "Eraser" to edit (choosing "Aneurysms" or "Arteries" does not switch to the brush). The brush works in both views: in a 2D view it paints a disc in the displayed slice, in the 3D view a sphere around the clicked surface point; for a bleb it only takes voxels of the aneurysm.
+
   The "Display" section (opacity, contrast, full-screen mode) is expanded in phase 1 and collapsed in phase 2. Clicking its title expands it.
+- **3D view.** Hiding a component in the "Display" section (aneurysm, bleb, arteries) leaves a closed surface on its neighbours instead of a hole. With the aneurysm hidden, the parent artery is shown with its neck surface, in the artery colour, as in 3D Slicer; with a bleb hidden, its base is shown on the aneurysm. Rotation is free in every direction: the view no longer stops when it reaches the top or the bottom of the object.
 - **Undo and reset.** "Undo" (Ctrl+Z) reverses the most recent brush or eraser stroke, one stroke at a time. "Reset this bleb" restores the current bleb to its original state without affecting the others.
 - **Pre-save validation (phase 2).** Validation messages are displayed in the panel above the Save button. Selecting "Edit" without making any modifications prevents saving. If the final number of blebs differs from the number reported in phase 1, a second click is required to confirm.
 - **Resuming an assessment.** If the page is reloaded or the browser is closed, the observer can enter the same identifier and click "Resume Test" to continue from where they left off, in the same case order. Only responses confirmed using "Save" are retained; any ongoing, unsaved corrections are lost.
 
 ## Output Files
 
-- `notes_observateurs.csv`: one row per response, appended each time "Save" is clicked. The `verdict_blebs` column records the decision for each bleb: `garde`, `retouche`, or `supprime` for a pre-segmented bleb, and `ajoute` for a newly added bleb. For example: `3:garde; 4:supprime; 5:ajoute` (3 = Bleb 1, 4 = Bleb 2, etc.). The `nb_blebs_final` column records the number of blebs in the final segmentation saved during phase 2; this can be compared with the `nb_blebs` value recorded in phase 1 for the same case.
+- `notes_observateurs.csv`: one row per response, appended each time "Save" is clicked. The `verdict_blebs` column records the decision for each bleb: `garde`, `retouche`, or `supprime` for a pre-segmented bleb, and `ajoute` for a newly added bleb. For example: `3:garde; 4:supprime; 5:ajoute` (3 = Bleb 1, 4 = Bleb 2, etc.). The `nb_blebs_final` column records the number of blebs in the final segmentation saved during phase 2; this can be compared with the `nb_blebs` value recorded in phase 1 for the same case. The last five columns record the corrections of the initial segmentation in phase 2: `segmentation_modifiee` (`oui` / `non`), then the number of voxels added to and removed from the aneurysm (`voxels_anevrisme_ajoutes`, `voxels_anevrisme_retires`; aneurysm = sac and blebs, labels ≥ 2) and the arteries (`voxels_arteres_ajoutes`, `voxels_arteres_retires`). Keeping, editing, deleting or adding a bleb does not change these counts. As for any change of columns, the shared log written by a previous version is renamed `notes_observateurs_ancien_<date>.csv` at the first start; a session started with a previous version cannot be resumed.
 - `resultats/resultats_<observateur>_<session>.csv`: summary file generated at the end of the assessment.
 - **Free-access identifiers:** The same files are generated in `notes_libres.csv` and `resultats/libres/`.
 - `resultats/corrections_<observateur>_<session>/*_corrige.nii.gz`: corrected segmentation, preserving the orientation and coordinate space of the original file. One file is generated for each case: after phase 2 (the original pre-segmentation if no changes were made), or after a "0 blebs" response (segmentation without any blebs).
@@ -140,7 +160,7 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 | `mpr_utils.py` | Volume loading, reorientation, and NIfTI export |
 | `mpr_viewer/` | MPR and 3D viewer (Streamlit component) |
 | `tests/test_app_mpr.py` | Tests using synthetic volumes: `python tests/test_app_mpr.py` |
-| `tests/viewer/` | Viewer tests in a real browser (Playwright): `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py`; prerequisites described in `tests/viewer/banc.py` |
+| `tests/viewer/` | Viewer tests in a real browser (Playwright): `python tests/viewer/test_viewer_retouche.py`, `python tests/viewer/test_viewer_affichage.py`, `python tests/viewer/test_viewer_segmentation_3d.py`; prerequisites described in `tests/viewer/banc.py` |
 | `playlist_JB.txt`, `playlist_GG.txt`, `playlist_VL.txt` | Study datasets (one per observer, 50 cases each) |
 | `playlist_eligibles.txt` | The 144 eligible cases: input for study dataset generation and source for free-access identifiers |
 | `playlist_globale.txt` | Entire cohort (for `GLOB…` identifiers); added with the export of the full cohort |
@@ -152,7 +172,7 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 
 ## Verifying Recorded Assessment Results
 
-`outils/verifier_sorties.py` reads the CSV file, each output NIfTI file, and the original pre-segmentation without modifying anything. It then performs case-by-case checks, including: file existence, identical voxel grids, no modifications outside the aneurysm, no blebs in cases reported as "0 blebs", consistency between the recorded decisions and the output files (`garde`: unchanged; `retouche`: modified; `supprime`: returned to the aneurysm label; `ajoute`: any newly added bleb), and consistency between the CSV counts and the actual files.
+`outils/verifier_sorties.py` reads the CSV file, each output NIfTI file, and the original pre-segmentation without modifying anything. It then performs case-by-case checks, including: file existence, identical voxel grids, no modifications outside the aneurysm unless the case declares a corrected segmentation (`segmentation_modifiee = oui`, whose voxel counts must then match the files), no blebs in cases reported as "0 blebs", consistency between the recorded decisions and the output files (`garde`: unchanged; `retouche`: modified; `supprime`: returned to the aneurysm label; `ajoute`: any newly added bleb), and consistency between the CSV counts and the actual files.
 
 ```bash
 uv run python outils/verifier_sorties.py --sorties ~/mes_sorties --observateur mon_identifiant
@@ -182,4 +202,13 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Added free-access identifiers: 50 randomly selected cases from the eligible pool (free identifier) or from the entire cohort (`GLOB…`), with results stored separately.
   - Excluded 2 cases due to poor aneurysm segmentation (`cas_exclus.txt`); introduced `playlist_eligibles.txt` (144 cases);
   - Generated 50-case datasets (20 shared + 30 observer-specific) using tirer_jeux v1.1.0, sampled from the 144 eligible cases; added 5 selected cases to images/; introduced browser-based viewer tests.
+- **December 2, 2026 – Fakhrielddine Bader:** Requests from Romain and Florent Autrusseau:
+  - Phase 2: the "Correct the aneurysm / arteries" tool corrects the initial segmentation without ever touching a bleb. Five new columns are added at the end of the CSV, and `BLEB_EDIT_SEG=0` disables the tool. `outils/verifier_sorties.py` accepts declared corrections and checks their counts (rule R9).
+  - 3D view: hiding a component leaves a closed surface (neck visible on the parent artery) instead of a hole.
+  - 3D view: free rotation, using a trackball written for the viewer instead of three.js OrbitControls, which stopped the rotation at the top and the bottom of the object.
+- **December 3, 2026 – Fakhrielddine Bader:**
+  - Fixed: "Edit" stayed highlighted after switching to "+ New bleb". Only the open tool is highlighted; leaving a bleb without editing it cancels its "Edit", and an edited bleb is shown as "Edit ✓".
+  - Phase 2: "− Neck" / "+ Neck" buttons in the bleb tools move the neck between the bleb and the aneurysm by one layer of voxels, in 3D. The bleb keeps its colour; after the first click, the layer that "+" would add is shown in white. Option "only around the crosshair".
+  - Every tool (bleb or aneurysm / arteries correction) opens in Navigation mode instead of the brush.
+  - Summary of the aneurysm / arteries correction reworded in plain words.
  

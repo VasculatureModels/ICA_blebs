@@ -4,13 +4,17 @@
 Auteurs : Fakhrielddine Bader, Florent Autrusseau.
 Historique :
     17/11/2026, Fakhrielddine Bader : première version (recette de l'application avant l'annotation de calibration).
+    02/12/2026, Fakhrielddine Bader : correction de la segmentation initiale en phase 2 (outil « Corriger l'anévrisme /
+    les artères ») : R3 ne s'applique plus quand le cas la déclare (segmentation_modifiee = oui), R9 vérifie alors les
+    nombres de voxels déclarés ; R6 accepte qu'un voxel d'un bleb supprimé ait ensuite été corrigé (fond ou artère).
 
 Lecture seule. Pour une passation (observateur + session), l'outil relit notes_observateurs.csv, chaque NIfTI
 résultat et la pré-segmentation d'origine, puis contrôle cas par cas :
 
   R1  fichier    : la phase 2 a un NIfTI résultat (export_nifti = ok) et il existe sur le disque.
   R2  grille     : le résultat a la même taille que la pré-segmentation (et la même géométrie si NIfTI).
-  R3  intact     : hors de l'anévrisme et des blebs d'origine (fond, artères), aucun voxel n'a changé.
+  R3  intact     : hors de l'anévrisme et des blebs d'origine (fond, artères), aucun voxel n'a changé, sauf si le cas
+                   déclare une segmentation corrigée (segmentation_modifiee = oui : voir R9).
   R4  labels     : le résultat ne contient que 0, 1, 2 et des blebs (>= 3).
   R5  0 bleb     : après « 0 bleb », le résultat est la pré-segmentation sans aucun bleb.
   R6  décisions  : chaque bleb pré-segmenté a une décision ; « garde » = bleb identique ; « retouche » = bleb
@@ -19,6 +23,8 @@ résultat et la pré-segmentation d'origine, puis contrôle cas par cas :
                    absent de la pré-segmentation est noté « ajoute », et inversement.
   R7  tableau    : voxels_blebs_initial, voxels_blebs_corrige et nb_blebs_final concordent avec les fichiers.
   R8  complet    : chaque cas a ses deux lignes (comptage puis segmentation), avec un nombre de blebs en phase 1.
+  R9  segmentation : colonnes du 02/12/2026 (si présentes) : segmentation_modifiee et voxels ajoutés / retirés à
+                   l'anévrisme (labels >= 2) et aux artères (label 1) concordent avec les fichiers.
 
 Exemple :
     uv run python outils/verifier_sorties.py --sorties ~/essais_app_04mm_20261116 --observateur test_fakhri
@@ -33,7 +39,7 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
-BLEB, PARENT = 3, 2
+BLEB, PARENT, ARTERY = 3, 2, 1
 DECISIONS = {"garde", "retouche", "supprime"}  # blebs pré-segmentés ; un bleb ajouté est noté « ajoute »
 
 
@@ -83,8 +89,9 @@ def check_case(r1: Optional[Dict], r2: Optional[Dict]) -> List[str]:
     if pre_aff is not None and res_aff is not None and not np.allclose(pre_aff, res_aff, atol=1e-4):
         pb.append("R2 : géométrie (affine) différente de la pré-segmentation")
 
+    seg_declared = r2.get("segmentation_modifiee", "")     # vide : CSV d'une version antérieure au 02/12/2026
     outside = pre < PARENT
-    if not np.array_equal(res[outside], pre[outside]):
+    if seg_declared != "oui" and not np.array_equal(res[outside], pre[outside]):
         pb.append(f"R3 : {int((res[outside] != pre[outside]).sum())} voxel(s) modifié(s) hors de l'anévrisme")
     if (res < 0).any() or ((res > PARENT) & (res < BLEB)).any():
         pb.append("R4 : labels inattendus")
@@ -112,7 +119,8 @@ def check_case(r1: Optional[Dict], r2: Optional[Dict]) -> List[str]:
                 if after.any():
                     pb.append(f"R6 : bleb {lab} « supprime » encore présent ({int(after.sum())} voxels)")
                 drawn = [k for k, d in verdicts.items() if d in ("ajoute", "retouche")]
-                if not np.isin(res[before], [PARENT] + drawn).all():
+                corrected = [0, ARTERY] if seg_declared == "oui" else []   # repris ensuite par la correction de la segmentation
+                if not np.isin(res[before], [PARENT] + drawn + corrected).all():
                     pb.append(f"R6 : bleb {lab} « supprime » : des voxels ne sont ni rendus à l'anévrisme, "
                               f"ni repris par un bleb dessiné")
         new = res_labs - pre_labs
@@ -130,6 +138,16 @@ def check_case(r1: Optional[Dict], r2: Optional[Dict]) -> List[str]:
     n_final = len(np.unique(res[res >= BLEB]))
     if r2.get("nb_blebs_final", "") != str(n_final):
         pb.append(f"R7 : nb_blebs_final {r2.get('nb_blebs_final')!r} ≠ {n_final} bleb(s) dans le fichier")
+    if seg_declared:
+        a0, a1, v0, v1 = pre >= PARENT, res >= PARENT, pre == ARTERY, res == ARTERY
+        expected = {"voxels_anevrisme_ajoutes": int((a1 & ~a0).sum()), "voxels_anevrisme_retires": int((a0 & ~a1).sum()),
+                    "voxels_arteres_ajoutes": int((v1 & ~v0).sum()), "voxels_arteres_retires": int((v0 & ~v1).sum())}
+        modified = "oui" if any(expected.values()) else "non"
+        if seg_declared != modified:
+            pb.append(f"R9 : segmentation_modifiee {seg_declared!r} ≠ {modified!r} d'après les fichiers")
+        for col, n in expected.items():
+            if r2.get(col, "") != str(n):
+                pb.append(f"R9 : {col} {r2.get(col)!r} ≠ {n} d'après les fichiers")
     return pb
 
 

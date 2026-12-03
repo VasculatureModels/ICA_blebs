@@ -62,7 +62,8 @@
   };
 
   // colors : tableau de 256 entrées [r,g,b] ou null (label masqué) ; alpha : 0..1 ; out : Uint8ClampedArray w*h*4
-  MPR.renderSlice = function (plane, d, cur, image, labels, lut, colors, alpha, out) {
+  // neck (facultatif) : masque des voxels du collet en cours de correction, dessinés en blanc (03/12/2026)
+  MPR.renderSlice = function (plane, d, cur, image, labels, lut, colors, alpha, out, neck) {
     const { w, h } = MPR.planeInfo(plane, d);
     const { base, sc, sr } = MPR.planeStrides(plane, d, cur);
     const ia = 1 - alpha;
@@ -73,7 +74,8 @@
         const g = image ? lut[image[idx]] : 0;
         let r = g, gg = g, b = g;
         const lab = labels[idx];
-        if (lab) {
+        if (neck && neck[idx]) { r = r * 0.2 + 204; gg = gg * 0.2 + 204; b = b * 0.2 + 204; }
+        else if (lab) {
           const c = colors[lab];
           if (c) { r = r * ia + c[0] * alpha; gg = gg * ia + c[1] * alpha; b = b * ia + c[2] * alpha; }
         }
@@ -97,12 +99,17 @@
   };
 
   // zone peignable : "aneurysm" (anévrisme + blebs), "mask" (tout le masque), "everywhere" (fond compris)
+  // Correction de la segmentation initiale (02/12/2026) : "seg" (fond, artères, anévrisme) et "segmask" (artères et
+  // anévrisme seulement, pour la vue 3D) ; ces deux zones ne touchent jamais un bleb.
   MPR.canPaint = function (v, c, zone) {
     if (zone === "everywhere") return true;
     if (zone === "mask") return c > 0;
     if (zone === "parent") return c === v.PARENT;   // phase 2 guidée : le pinceau ne prend que sur l'anévrisme, jamais sur un autre bleb
+    if (zone === "seg") return c < v.BLEB;
+    if (zone === "segmask") return c > 0 && c < v.BLEB;
     return c === v.PARENT || c >= v.BLEB;
   };
+  const isSegZone = (zone) => zone === "seg" || zone === "segmask";
 
   MPR.beginStroke = function (v) { v.stroke = new Map(); };
   MPR.endStroke = function (v) {
@@ -116,10 +123,14 @@
     v.labels[idx] = label;
   }
   // o : { label, erase, zone, eraseSel }
+  // Gomme : sur un bleb, rend le voxel à ce qu'il était sous le bleb (anévrisme) ; en correction de la segmentation
+  // (zones "seg" / "segmask"), remet au fond un voxel d'artère ou d'anévrisme (jamais un bleb).
   function applyVoxel(v, idx, o) {
     const c = v.labels[idx];
     if (o.erase) {
-      if (c >= v.BLEB && (!o.eraseSel || c === o.label)) setVoxel(v, idx, v.base[idx]);
+      if (isSegZone(o.zone)) {
+        if (c > 0 && c < v.BLEB && (!o.eraseSel || c === o.label)) setVoxel(v, idx, 0);
+      } else if (c >= v.BLEB && (!o.eraseSel || c === o.label)) setVoxel(v, idx, v.base[idx]);
     } else if (c !== o.label && MPR.canPaint(v, c, o.zone)) {
       setVoxel(v, idx, o.label);
     }
@@ -195,6 +206,95 @@
       if (b >= v.BLEB) m[b] = (m[b] || 0) + 1;
     }
     return m;
+  };
+  // Correction de la segmentation initiale (02/12/2026, Fakhrielddine Bader, Florent Autrusseau) ----------------------
+  // Remet les artères et l'anévrisme dans leur état d'origine, sans toucher aux blebs : seuls les voxels qui ne sont pas
+  // un bleb sont concernés, et ils retrouvent v.base (l'origine, où un bleb d'origine compte comme anévrisme).
+  // Compte comme un trait : « Annuler » peut le défaire.
+  MPR.resetSeg = function (v) {
+    MPR.beginStroke(v);
+    for (let i = 0; i < v.n; i++) {
+      const c = v.labels[i];
+      if (c < v.BLEB && c !== v.base[i]) setVoxel(v, i, v.base[i]);
+    }
+    return MPR.endStroke(v);
+  };
+  // Voxels ajoutés / retirés par rapport à l'origine : anévrisme = label >= PARENT (sac et blebs), artères = label
+  // `artery`. Mêmes définitions que les colonnes du CSV calculées par app_mpr.py.
+  MPR.segChanges = function (v, artery) {
+    const r = { anevrismeAjoutes: 0, anevrismeRetires: 0, arteresAjoutes: 0, arteresRetires: 0 };
+    for (let i = 0; i < v.n; i++) {
+      const a = v.init[i], b = v.labels[i];
+      if (a === b) continue;
+      const ia = a >= v.PARENT, ib = b >= v.PARENT;
+      if (ib && !ia) r.anevrismeAjoutes++; else if (ia && !ib) r.anevrismeRetires++;
+      if (b === artery && a !== artery) r.arteresAjoutes++; else if (a === artery && b !== artery) r.arteresRetires++;
+    }
+    return r;
+  };
+  // Collet entre deux composantes (03/12/2026, Fakhrielddine Bader, Florent Autrusseau) -----------------------------
+  // Le collet est la surface de contact entre l'élément E et son voisin N (6-voisinage), en 3D : il suit le collet réel,
+  // courbe ou oblique, sans plan à ajuster. moveNeck le déplace d'une couche de voxels :
+  //   grow = true  (« + ») : les voxels de N qui touchent E deviennent E ;
+  //   grow = false (« − ») : les voxels de E qui touchent N deviennent N.
+  // Seuls E et N changent (jamais le fond ni une autre composante). region (facultatif) : { i, j, k, r } = sphère de
+  // rayon r mm autour du voxel (i, j, k). Un appel = un trait (« Annuler » le défait). Renvoie le nombre de voxels déplacés.
+  function touches(v, idx, i, j, k, lab) {
+    const L = v.labels, nx = v.nx, nxy = v.nx * v.ny;
+    return (i > 0 && L[idx - 1] === lab) || (i < v.nx - 1 && L[idx + 1] === lab) ||
+      (j > 0 && L[idx - nx] === lab) || (j < v.ny - 1 && L[idx + nx] === lab) ||
+      (k > 0 && L[idx - nxy] === lab) || (k < v.nz - 1 && L[idx + nxy] === lab);
+  }
+  // Parcourt les voxels du volume, ou seulement ceux de la sphère region ; f(idx, i, j, k).
+  function forRegion(v, region, f) {
+    let i0 = 0, i1 = v.nx - 1, j0 = 0, j1 = v.ny - 1, k0 = 0, k1 = v.nz - 1;
+    if (region) {
+      const ri = Math.ceil(region.r / v.sx), rj = Math.ceil(region.r / v.sy), rk = Math.ceil(region.r / v.sz);
+      i0 = Math.max(0, region.i - ri); i1 = Math.min(v.nx - 1, region.i + ri);
+      j0 = Math.max(0, region.j - rj); j1 = Math.min(v.ny - 1, region.j + rj);
+      k0 = Math.max(0, region.k - rk); k1 = Math.min(v.nz - 1, region.k + rk);
+    }
+    const r2 = region ? region.r * region.r : 0;
+    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (region) {
+        const dx = (i - region.i) * v.sx, dy = (j - region.j) * v.sy, dz = (k - region.k) * v.sz;
+        if (dx * dx + dy * dy + dz * dz > r2) continue;
+      }
+      f(i + v.nx * (j + v.ny * k), i, j, k);
+    }
+  }
+  MPR.moveNeck = function (v, E, N, grow, region) {
+    const src = grow ? N : E, dst = grow ? E : N, other = grow ? E : N, list = [];
+    if (E === N) return 0;
+    forRegion(v, region, (idx, i, j, k) => {      // voisinage lu avant toute écriture : une seule couche par clic
+      if (v.labels[idx] === src && touches(v, idx, i, j, k, other)) list.push(idx);
+    });
+    MPR.beginStroke(v);
+    for (const idx of list) setVoxel(v, idx, dst);
+    return MPR.endStroke(v);
+  };
+  // Voxels du collet (de part et d'autre du contact E / N), pour la surbrillance en 2D et en 3D.
+  // onlyN : seulement le côté N, c'est-à-dire la couche que « + » ajouterait à E.
+  MPR.neckMask = function (v, E, N, region, onlyN) {
+    const m = new Uint8Array(v.n);
+    let any = 0;
+    if (E === N) return null;
+    forRegion(v, region, (idx, i, j, k) => {
+      const c = v.labels[idx];
+      if ((!onlyN && c === E && touches(v, idx, i, j, k, N)) || (c === N && touches(v, idx, i, j, k, E))) { m[idx] = 1; any++; }
+    });
+    return any ? m : null;
+  };
+  // Volume réduit aux composantes visibles : un label masqué (visible[label] = 0) devient du fond. La surface 3D est
+  // calculée dessus : une composante masquée laisse une surface FERMÉE sur ses voisines (le collet sur l'artère, la
+  // base d'un bleb sur l'anévrisme), au lieu d'un trou. Renvoie le volume d'origine si rien n'est masqué.
+  MPR.visibleLabels = function (labels, visible) {
+    let hidden = false;
+    for (let l = 1; l < 256; l++) if (!visible[l]) { hidden = true; break; }
+    if (!hidden) return labels;
+    const out = new Uint8Array(labels.length);
+    for (let i = 0; i < labels.length; i++) { const c = labels[i]; out[i] = visible[c] ? c : 0; }
+    return out;
   };
   MPR.isEdited = function (v) {
     for (let i = 0; i < v.n; i++) if (v.labels[i] !== v.init[i]) return true;
