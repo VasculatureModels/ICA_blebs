@@ -133,7 +133,7 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
   - **"Reset aneurysm and arteries"** restores the initial segmentation without touching the blebs; "Undo" (Ctrl+Z) works as for the blebs.
   - **Summary.** The panel shows, in plain words, how many voxels were added to and removed from the aneurysm and the arteries ("Segmentation modified — aneurysm: N voxels added, M removed; arteries: …").
 
-  **"− Neck" / "+ Neck"** (bleb tools only: edited bleb and new bleb). Each click moves the neck between the bleb and the aneurysm by one layer of voxels (0.4 mm), in 3D, over its whole surface: "+" adds to the bleb the layer of the aneurysm that touches it, "−" gives one layer of the bleb back to the aneurysm. Only these two labels change, never the background or another component; each click is one stroke ("Undo" reverses it).
+  **"− Neck" / "+ Neck"** (bleb tools only: edited bleb and new bleb; hidden by default, shown only with `BLEB_COLLET=1`). Each click moves the neck between the bleb and the aneurysm by one layer of voxels (0.4 mm), in 3D, over its whole surface: "+" adds to the bleb the layer of the aneurysm that touches it, "−" gives one layer of the bleb back to the aneurysm. Only these two labels change, never the background or another component; each click is one stroke ("Undo" reverses it).
   - The bleb always keeps its own colour. After a click on "+" or "−" (not when the tool opens), the layer that "+" would add is shown in white, in the 2D and 3D views (with the bleb hidden, its whole base is white). It disappears when the tool is closed or when "Brush" or "Eraser" is chosen.
   - "Only around the crosshair" restricts the move to a sphere around the crosshair, with the brush size as radius.
 
@@ -147,12 +147,11 @@ Files can be in either NRRD or NIfTI format. The image and segmentation must sha
 
 ## Training Mode (Non-Experts)
 
-The start screen (before any identifier is entered, or before "Start Test") has a **"Training"** button. It shows the bleb annotations of two experts, side by side, in the 3D view only and read-only: trainees can rotate (left button), zoom (wheel) and pan (right button), but nothing can be edited and nothing is saved.
+The start screen (before any identifier is entered, or before "Start Test") has a **"Training"** button. It shows bleb annotations made by the experts, one case per screen, in the 3D view only and read-only: trainees can rotate (left button), zoom (wheel) and pan (right button), but nothing can be edited and nothing is saved.
 
-- **Order:** first the cases annotated by both experts (common cases), then the cases annotated by only one of them (different cases).
-- **Common cases:** the two annotations of the same patient are shown side by side, and the views are synchronized: rotating, zooming or panning one view does the same in the other.
-- **Different cases:** each column shows its own case; the views are independent.
-- **Display:** the window shows the case ("Common case 3 / 20 — …"), the two views, and "Previous case" / "Next case" buttons at the bottom. The arteries, the aneurysm and the blebs can be hidden (in both views at once); "Reset views" returns to the front view. The patient name is never displayed.
+- **Cases:** only the cases annotated by a single expert (for example the 30 + 30 own cases of JB and VL, i.e. 60 cases); the cases annotated by both experts are not shown. Cases are sorted by case name, which mixes the experts.
+- **Anonymous:** neither the expert's name nor the patient's name is displayed; the window shows "Case 3 / 60" and the number of blebs.
+- **Window:** "Previous case" / "Next case" buttons at the bottom; the arteries, the aneurysm and the blebs can be hidden; "Reset views" returns to the front view.
 - **Full screen:** "⛶ Full screen" button at the top right, or double-click in the window; a second double-click (or the button) returns to the normal size. Changing case keeps the full screen.
 
 **Data.** Put the annotations in a `formation/` folder next to `app_mpr.py` (or set `BLEB_FORMATION_DIR`), with one subfolder per expert, for example:
@@ -162,7 +161,7 @@ formation/JB/cas001_<case>_corrige.nii.gz ...   (the files of resultats/correcti
 formation/VL/cas007_<case>_corrige.nii.gz ...   (the files of resultats/corrections_VL_<session>/)
 ```
 
-A case is "common" when the same `<case>` is found in both folders (the `casNNN_` prefix and the `_corrige` suffix are ignored). `BLEB_FORMATION_EXPERTS=JB,VL` sets the two columns and their order; by default, the first two subfolders in alphabetical order are used. The `formation/` folder contains patient data: it is listed in `.gitignore` and must never be added to the public repository.
+A case is "common" (and not shown) when the same `<case>` is found in two folders (the `casNNN_` prefix and the `_corrige` suffix are ignored). `BLEB_FORMATION_EXPERTS=JB,VL` selects the expert subfolders; by default, all subfolders are used. The `formation/` folder contains patient data: it is listed in `.gitignore` and must never be added to the public repository.
 
 ## Output Files
 
@@ -232,4 +231,6 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Every tool (bleb or aneurysm / arteries correction) opens in Navigation mode instead of the brush.
   - Summary of the aneurysm / arteries correction reworded in plain words.
   - Training mode for non-experts: "Training" button on the start screen, annotations of two experts side by side in 3D, read-only, common cases first with synchronized views, then different cases (`formation/` folder, never in the repository). Case title and "Previous case" / "Next case" buttons inside the window; full screen with a button or a double-click.
+  - Training mode reduced to the cases annotated by a single expert, one anonymous view per case (no expert name, no common cases).
+  - "− Neck" / "+ Neck" hidden by default (`BLEB_COLLET=1` shows it).
  

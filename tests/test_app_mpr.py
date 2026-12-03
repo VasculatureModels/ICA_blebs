@@ -16,8 +16,9 @@ masque enregistré, verdict incohérent avec les corrections refusé) ; pas d'ap
 correction de la segmentation initiale (02/12/2026) : colonnes du CSV, masque enregistré, option BLEB_EDIT_SEG ;
 mode étude (19/11/2026) : chaque identifiant (JB, GG, VL) ouvre sa propre playlist ; identifiant libre
 (20/11/2026) : tirage de cas parmi ceux de l'étude, résultats à part.
-Formation (03/12/2026) : bouton sur l'écran d'accueil, cas communs puis cas différents, vues synchronisées pour les
-cas communs, nom du patient jamais affiché, rien d'enregistré, bouton absent pendant un test.
+Formation (03/12/2026) : bouton sur l'écran d'accueil, seulement les cas annotés par un seul expert, une vue par cas,
+ni le nom du patient ni celui de l'expert affichés, rien d'enregistré, bouton absent pendant un test.
+« − / + Collet » : masqué sauf avec BLEB_COLLET=1.
 Imprime RESUME : X OK, Y FAIL ; code de sortie 1 si au moins un échec. Les lignes « missing ScriptRunContext »
 affichées par Streamlit pendant les tests sont normales (application lancée sans serveur).
 """
@@ -325,6 +326,24 @@ def test_segmentation_correction_is_recorded():
         assert int((out == 3).sum()) == int((pre == 3).sum()) and int((out == 4).sum()) == int((pre == 4).sum())
 
 
+def test_neck_tools_only_with_bleb_collet_1():
+    old = os.environ.get("BLEB_COLLET")
+    os.environ["BLEB_COLLET"] = "1"
+    try:
+        with Workdir(["P1__ICA_1"], two_blebs=True):
+            at = started_app()
+            at.session_state["_test_viewer_value"] = None
+            at.run()
+            assert at.session_state["_test_viewer_args"]["neck_tools"] is False     # phase 1 : rien à corriger
+            answer(at, 2)
+            at.run()
+            assert at.session_state["_test_viewer_args"]["neck_tools"] is True
+    finally:
+        os.environ.pop("BLEB_COLLET", None)
+        if old is not None:
+            os.environ["BLEB_COLLET"] = old
+
+
 def test_viewer_gets_the_segmentation_tool_in_phase_2_only_unless_disabled():
     for env, expected in ((None, True), ("0", False)):
         old = os.environ.pop("BLEB_EDIT_SEG", None)
@@ -343,6 +362,7 @@ def test_viewer_gets_the_segmentation_tool_in_phase_2_only_unless_disabled():
                 assert args2["seg_edit"] is expected and args2["artery_label"] == 1, (env, args2["seg_edit"])
                 ids = {c["id"] for c in args2["classes"]}
                 assert {1, 2, 3, 4} <= ids, ids                               # pinceaux « Artères » et « Anévrismes »
+                assert args2["neck_tools"] is False                           # « − / + Collet » masqué par défaut
         finally:
             os.environ.pop("BLEB_EDIT_SEG", None)
             if old is not None:
@@ -648,11 +668,11 @@ OBS_NAMES = {"JB": "Julien Boucherit", "GG": "Guillaume Geffroy", "VL": "Vincent
 
 
 # --------------------------------------------------------------------------- #
-# Formation (03/12/2026) : annotations de deux experts côte à côte, en lecture seule, sans identifiant
+# Formation (03/12/2026) : cas annotés par un seul expert, un par écran, anonymes, en lecture seule, sans identifiant
 # --------------------------------------------------------------------------- #
 def write_formation(root: Path) -> Path:
-    """Dossier de formation fictif : experts EXA et EXB (jamais les identifiants de l'étude), deux cas communs, puis
-    un cas propre à EXA et deux à EXB. Noms comme les sorties de l'application (« casNNN_<cas>_corrige.nii.gz »)."""
+    """Dossier de formation fictif : experts EXA et EXB (jamais les identifiants de l'étude), deux cas communs (retirés
+    de la formation), un cas propre à EXA et deux à EXB. Noms comme les sorties de l'application (« casNNN_<cas>_corrige.nii.gz »)."""
     import nibabel as nib
     n = 24
     x, y, z = np.mgrid[:n, :n, :n]
@@ -700,7 +720,7 @@ def all_text(at) -> str:
     return "\n".join(str(p) for p in parts) + "\n".join(b.label for b in at.button)
 
 
-def test_formation_from_the_start_screen_common_cases_then_different_ones():
+def test_formation_shows_only_single_expert_cases_one_view_anonymous():
     with Workdir(["A__ICA_1"]) as w, Formation(w.root):
         at = AppTest.from_file(APP, default_timeout=120)
         at.run()
@@ -709,6 +729,7 @@ def test_formation_from_the_start_screen_common_cases_then_different_ones():
         at.session_state["_test_viewer_value"] = None             # les tests lisent les arguments envoyés au viewer
         at.run()
         assert "Formation" in at.subheader[0].value
+
         def go(d):                                               # clic « Cas suivant » / « Cas précédent » du viewer
             _CLICK[0] += 1
             at.session_state["_test_viewer_value"] = {"nav": d, "t": _CLICK[0]}
@@ -718,31 +739,23 @@ def test_formation_from_the_start_screen_common_cases_then_different_ones():
 
         assert not [b for b in at.button if "Suivant" in b.label or "Précédent" in b.label]   # dans le viewer
         seen = []
-        for step in range(4):
+        for step in range(3):
             args = at.session_state["_test_viewer_args"]
-            panes = args["panes"]
             text = all_text(at)
-            assert "RCAN" not in text and "corrige" not in text and "cas communs, puis" not in text, text
-            assert args["mode"] == "formation"
-            if args["sync"]:                                     # cas commun : même grille, donc même repère 3D
-                assert panes[0]["dims"] == panes[1]["dims"], panes
-            seen.append((args["case_title"], args["sync"], args["has_prev"], args["has_next"],
-                         [p["title"] if p else None for p in panes], [p["subtitle"] if p else None for p in panes]))
-            if step < 3:
+            for hidden in ("RCAN", "corrige", "EXA", "EXB"):                     # ni patient ni expert affichés
+                assert hidden not in text, (hidden, text)
+            assert args["mode"] == "formation" and args["sync"] is False and args["case_text"] == ""
+            assert len(args["panes"]) == 1 and args["panes"][0]["title"] == "", args["panes"]
+            seen.append((args["case_title"], args["has_prev"], args["has_next"], args["panes"][0]["subtitle"]))
+            if step < 2:
                 go(1)
-        assert seen == [                                         # cas communs d'abord, puis cas différents
-            ("Cas commun 1 / 2", True, False, True, ["EXA", "EXB"], ["1 bleb", "2 blebs"]),
-            ("Cas commun 2 / 2", True, True, True, ["EXA", "EXB"], ["2 blebs", "1 bleb"]),
-            ("Cas différents 1 / 2", False, True, True, ["EXA", "EXB"], ["0 bleb", "1 bleb"]),
-            ("Cas différents 2 / 2", False, True, False, [None, "EXB"], [None, "1 bleb"]),
-        ], seen
+        # cas communs (RCAN_99_900 et 901, annotés par EXA et EXB) retirés ; restent 902 (EXA), 903 et 904 (EXB)
+        assert seen == [("Cas 1 / 3", False, True, "0 bleb"), ("Cas 2 / 3", True, True, "1 bleb"),
+                        ("Cas 3 / 3", True, False, "1 bleb")], seen
         go(1)                                                    # déjà au dernier cas : on y reste
-        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas différents 2 / 2"
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas 3 / 3"
         go(-1)
-        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas différents 1 / 2"
-        go(-1); go(-1)
-        args = at.session_state["_test_viewer_args"]
-        assert args["case_title"] == "Cas commun 1 / 2" and "tournent et zooment ensemble" in args["case_text"], args["case_text"]
+        assert at.session_state["_test_viewer_args"]["case_title"] == "Cas 2 / 3"
         button(at, "Quitter la formation").click().run()
         assert any("Saisissez votre identifiant" in i.value for i in at.info) and button(at, "Formation")
         assert not (w.root / "sorties").exists()                  # lecture seule : rien n'est écrit

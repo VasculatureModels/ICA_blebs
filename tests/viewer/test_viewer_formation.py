@@ -1,7 +1,7 @@
 """Tests du mode « formation » du viewer (03/12/2026), dans Chrome.
 
-Deux vues 3D côte à côte, en lecture seule (une colonne par expert). Cas commun : tourner, zoomer ou déplacer une vue
-fait le même geste dans l'autre. Cas différents : vues indépendantes.
+Formation actuelle (03/12/2026, après-midi) : une seule vue 3D par cas, anonyme, en lecture seule. Le mode accepte encore
+deux vues côte à côte (cas commun : vues synchronisées ; cas différents : indépendantes), testées aussi.
 
 Auteurs : Fakhrielddine Bader, Florent Autrusseau.
 Lancement (dossier du dépôt) : python tests/viewer/test_viewer_formation.py
@@ -60,6 +60,18 @@ MAILLAGES = """() => Formation.state.panes.map(p => p && p.mesh ? [...new Set(p.
 
 with Banc() as b:
     n0 = b.page.evaluate("window.values.length")
+    # ------------------------------------------------------------------ 0. formation actuelle : une vue, anonyme
+    formation(b, "seul|1", [volet("", lab, "2 blebs")], False, titre="Cas 1 / 60", texte="", prev=False, nxt=True)
+    check("0. une seule vue 3D, pleine largeur", b.fr.evaluate("document.querySelectorAll('#formation canvas').length") == 1 and
+          b.fr.evaluate("Formation.state.panes[0].host.getBoundingClientRect().width") > 1200)
+    check("0. ni nom d'expert ni bandeau de synchronisation", b.fr.evaluate("document.getElementById('fHead0').textContent") == "2 blebs"
+          and not b.fr.evaluate("!!document.getElementById('fSync')"), b.fr.evaluate("document.getElementById('fHead0').textContent"))
+    check("0. en-tête « Cas 1 / 60 », sans phrase d'explication", b.fr.evaluate("document.querySelector('#formation .fcase b').textContent") == "Cas 1 / 60"
+          and b.fr.evaluate("document.getElementById('fCaseD').textContent") == "")
+    check("0. l'annotation est affichée", b.fr.evaluate(MAILLAGES) == [[1, 2, 3, 4]], str(b.fr.evaluate(MAILLAGES)))
+    c = b.fr.evaluate(CAM, 0); glisser(b, 0, 100, 30)
+    check("0. on peut tourner la vue", not pareil(c, b.fr.evaluate(CAM, 0)))
+    check("0. aucune valeur renvoyée sans clic de navigation", b.page.evaluate("window.values.length") == n0)
     # ------------------------------------------------------------------ 1. cas commun : vues synchronisées
     formation(b, "commun|1", [volet("Expert A", lab, "2 blebs"), volet("Expert B", lab_b, "1 bleb")], True)
     check("1. deux vues 3D, rien d'autre (ni coupes ni outils)",

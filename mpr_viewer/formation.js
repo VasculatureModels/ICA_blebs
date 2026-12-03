@@ -1,8 +1,8 @@
 /*
  * Mode « formation » du viewer (03/12/2026, Fakhrielddine Bader, Florent Autrusseau).
  *
- * Deux vues 3D côte à côte, en lecture seule : les annotations de deux experts (une colonne par expert), pour former
- * des non-experts à la segmentation des blebs. On peut tourner (clic gauche), zoomer (molette ou clic milieu) et
+ * Une vue 3D (ou deux côte à côte), en lecture seule : une annotation d'expert, anonyme, pour former des non-experts à
+ * la segmentation des blebs (depuis le 03/12/2026 après-midi, l'application n'envoie qu'une vue par cas). On peut tourner (clic gauche), zoomer (molette ou clic milieu) et
  * déplacer (clic droit) ; rien ne peut être modifié : aucun pinceau, aucune gomme. La seule valeur renvoyée à Python
  * est la navigation : {nav: -1 | 1, t} quand on clique « Cas précédent » / « Cas suivant ».
  * Plein écran : bouton en haut à droite, ou double-clic dans la fenêtre (un second double-clic en sort).
@@ -10,7 +10,8 @@
  * args (envoyés par app_mpr.py) :
  *   mode = "formation", scene_id, height, classes : [{id, name, color}],
  *   case_title, case_text : en-tête du cas (« Cas commun 3 / 20 » — explication), has_prev, has_next,
- *   panes : [ {title, subtitle, dims, spacing, labels_gz} | null, idem ]   (null : pas de cas dans cette colonne),
+ *   panes : [ {title, subtitle, dims, spacing, labels_gz} | null, ... ]  (1 ou 2 vues ; null : colonne sans cas ;
+ *           title vide : rien n'est affiché à la place du nom de l'expert),
  *   sync  : true pour un cas commun (même patient vu par les deux experts, même grille) : tourner, zoomer ou déplacer
  *           une vue fait le même geste dans l'autre ; false pour deux cas différents.
  *
@@ -35,7 +36,8 @@ const Formation = (() => {
     #formation .fcol { position: relative; display: flex; flex-direction: column; background: #000; min-width: 0; min-height: 0; }
     #formation .fhead { padding: 5px 9px; background: #151517; font-size: 13px; }
     #formation .fhead b { color: #ffd24d; font-size: 14px; }
-    #formation .fhead span { color: #bbb; margin-left: 8px; }
+    #formation .fhead span { color: #bbb; }
+    #formation .fhead b + span { margin-left: 8px; }
     #formation .fview { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     #formation .fview canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
     #formation .fempty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #888; }
@@ -87,7 +89,8 @@ const Formation = (() => {
     root.style.height = document.fullscreenElement === root ? "100vh" : H + "px";
     const colors = {};
     for (const c of args.classes || []) colors[c.id] = { hex: c.color, name: c.name };
-    const sync = !!args.sync;
+    const nPanes = Math.max(1, Math.min(2, (args.panes || []).length || 1));
+    const sync = !!args.sync && nPanes === 2;
     const full = document.fullscreenElement === root;
     root.innerHTML = `
       <div class="fcase"><b id="fCaseT"></b><span id="fCaseD"></span>
@@ -97,10 +100,10 @@ const Formation = (() => {
         ${GROUPS.map((g) => `<label><input type="checkbox" data-g="${g.key}" checked> ${g.name}</label>`).join("")}
         <button id="fHome">Réinitialiser les vues</button>
         <span class="fhint">Clic gauche : tourner · molette : zoomer · clic droit : déplacer</span>
-        <span class="fsync ${sync ? "on" : "off"}" id="fSync">${sync ? "Vues synchronisées" : "Vues indépendantes"}</span>
+        ${nPanes === 2 ? `<span class="fsync ${sync ? "on" : "off"}" id="fSync">${sync ? "Vues synchronisées" : "Vues indépendantes"}</span>` : ""}
       </div>
-      <div class="fcols">
-        ${[0, 1].map((k) => `<div class="fcol"><div class="fhead" id="fHead${k}"></div><div class="fview" id="fView${k}"></div></div>`).join("")}
+      <div class="fcols" style="grid-template-columns: repeat(${nPanes}, 1fr)">
+        ${[...Array(nPanes).keys()].map((k) => `<div class="fcol"><div class="fhead" id="fHead${k}"></div><div class="fview" id="fView${k}"></div></div>`).join("")}
       </div>
       <div class="fnav"><button id="fPrev">◀ Cas précédent</button><button id="fNext">Cas suivant ▶</button></div>`;
     $("fCaseT").textContent = args.case_title || "";
@@ -109,7 +112,7 @@ const Formation = (() => {
     const visible = { art: true, anv: true, bleb: true };
     const cleanups = [];
     const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); cleanups.push(() => el.removeEventListener(ev, fn, opt)); };
-    const panes = [null, null];
+    const panes = Array(nPanes).fill(null);
     F = {
       sceneId: args.scene_id, sync, panes, visible,
       teardown() {
@@ -139,7 +142,7 @@ const Formation = (() => {
     const moved = (k) => {
       const a = panes[k];
       draw(a);
-      const b = panes[1 - k];
+      const b = nPanes === 2 ? panes[1 - k] : null;
       if (!sync || !a || !b) return;
       b.camera.position.copy(a.camera.position).sub(a.center).add(b.center);
       b.controls.target.copy(a.controls.target).sub(a.center).add(b.center);
@@ -148,11 +151,11 @@ const Formation = (() => {
       draw(b);
     };
 
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < nPanes; k++) {
       const d = (args.panes || [])[k], head = $("fHead" + k), host = $("fView" + k);
       if (!d) { head.innerHTML = "<b>—</b>"; host.innerHTML = '<div class="fempty">Pas de cas dans cette colonne.</div>'; continue; }
-      head.innerHTML = "<b></b><span></span>";
-      head.querySelector("b").textContent = d.title || "";
+      head.innerHTML = d.title ? "<b></b><span></span>" : "<span></span>";
+      if (d.title) head.querySelector("b").textContent = d.title;
       head.querySelector("span").textContent = d.subtitle || "";
       const labels = await MPR.gunzip(d.labels_gz);
       if (state !== F) return;

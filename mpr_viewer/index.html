@@ -289,6 +289,8 @@ async function build(args) {
   // l'autorise (args.seg_edit), un outil à part corrige l'anévrisme (label PARENT) et les artères (label ARTERY), sans
   // jamais toucher un bleb. activeSeg : cet outil est ouvert (une seule correction à la fois : bleb OU segmentation).
   const segEdit = guided && !!args.seg_edit, ARTERY = args.artery_label || 1, SEG = "seg";
+  // « − / + Collet » : outil réservé à F. Bader, masqué sauf si l'application l'active (BLEB_COLLET=1, 03/12/2026).
+  const neckTools = guided && !!args.neck_tools;
   let activeSeg = false, segLabel = PARENT;
   // « + » / « − » au collet d'un bleb (03/12/2026) : neckMaskCur = couche de l'anévrisme au contact du bleb, celle que
   // « + » lui ajouterait (en blanc en 2D et en 3D) ; refreshNeck est défini en phase 2.
@@ -1007,7 +1009,7 @@ async function build(args) {
     const neckRegion = () => ($("neckLocal").checked ? { i: cur[0], j: cur[1], k: cur[2], r: radiusMm() } : null);
     on($("neckLocal"), "change", () => refreshNeck());
     refreshNeck = () => {
-      const pr = neckPair(), old = neckMaskCur;
+      const pr = neckTools ? neckPair() : null, old = neckMaskCur;
       $("neckBox").style.display = pr ? "" : "none";
       neckMaskCur = null; neckPairCur = pr;
       if (pr) {
@@ -1023,7 +1025,7 @@ async function build(args) {
       if (old || neckMaskCur) { update3DColors(); requestDraw(); }
     };
     const neckMove = (grow) => {
-      const pr = neckPair();
+      const pr = neckTools ? neckPair() : null;
       if (!pr) return;
       neckShown = true;
       const nMoved = MPR.moveNeck(v, pr.E, pr.N, grow, neckRegion());
