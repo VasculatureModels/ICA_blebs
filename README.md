@@ -2,6 +2,8 @@
 
 Authors: Fakhrielddine Bader, Florent Autrusseau.
 
+Copyright © 2026 Fakhrielddine Bader, Florent Autrusseau. All rights reserved (see [Copyright](#copyright)).
+
 A Streamlit application designed to allow observers to assess intracranial aneurysms using a PACS-like viewer, featuring three orthogonal views (axial, coronal, and sagittal) of the grayscale image, along with a 3D view.
 
 Each case is reviewed in two phases:
@@ -238,4 +240,13 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - Training mode reduced to the cases annotated by a single expert, one anonymous view per case (no expert name, no common cases).
   - "− Neck" / "+ Neck" hidden by default (`BLEB_COLLET=1` shows it).
   - `FULL` identifier: 4 patients as full images (no cropping), all cases of `playlist_FULL.txt`, results stored separately; `outils/verifier_sorties.py` also checks sessions of identifiers not included in the study (`notes_libres.csv`).
+  - Copyright notice added to this README.
  
+
+## Copyright
+
+Copyright © 2026 Fakhrielddine Bader, Florent Autrusseau. All rights reserved.
+
+The source code, the viewer and the documentation of this application are the work of Fakhrielddine Bader and Florent Autrusseau. No license is granted: they may not be copied, modified, redistributed or used in another project without the written permission of the authors. Any use in a publication or a presentation must cite the authors.
+
+The images and segmentations of patients are not covered by this notice: they remain subject to the data use agreement of the cohort.
