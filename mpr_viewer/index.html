@@ -290,6 +290,9 @@ async function build(args) {
   // « + » / « − » au collet d'un bleb (03/12/2026) : neckMaskCur = couche de l'anévrisme au contact du bleb, celle que
   // « + » lui ajouterait (en blanc en 2D et en 3D) ; refreshNeck est défini en phase 2.
   let neckMaskCur = null, neckPairCur = null, refreshNeck = () => {};
+  // Couche blanche cachée à l'ouverture d'un bleb ; elle apparaît au clic sur « + » ou « − » et disparaît quand on ferme
+  // l'outil ou qu'on choisit « Pinceau » / « Gomme » (03/12/2026, F. Bader : elle pouvait perturber les observateurs).
+  let neckShown = false;
   // Blanc (03/12/2026) : le jaune d'abord choisi se confondait avec le jaune du Bleb 1 (signalé par F. Bader).
   const NECK_RGB = [255, 255, 255];
 
@@ -768,6 +771,7 @@ async function build(args) {
     if (!editable && m !== "navigate") return;
     if (guided && activeBleb === null && !activeSeg && m !== "navigate") return;   // pas d'outil tant qu'aucune correction n'est ouverte
     mode = m;
+    if (m !== "navigate") neckShown = false;            // pinceau ou gomme : plus de couche blanche (recalculé par updateStats)
     modeBtns.forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
     $("help").textContent = activeSeg && HELP_SEG[m] ? HELP_SEG[m] : HELP[m];
     for (const pl of PLANES) panes[pl].canvas.style.cursor = m === "navigate" ? "crosshair" : "none";
@@ -956,9 +960,6 @@ async function build(args) {
         x.classList.toggle("on", isV && !done); x.classList.toggle("done", done);
       }
     };
-    // Couche blanche cachée à l'ouverture d'un bleb ; elle apparaît au premier clic sur « + » ou « − » et reste jusqu'à
-    // la fermeture de l'outil (03/12/2026, F. Bader : affichée d'emblée, elle pouvait perturber les observateurs).
-    let neckShown = false;
     const showTools = (id) => {
       // Quitter l'outil d'un bleb sans l'avoir retouché annule « Retoucher » (sinon le bouton restait allumé) ;
       // s'il a été retouché, l'avis reste, affiché « Retoucher ✓ ».
