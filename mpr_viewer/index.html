@@ -26,6 +26,8 @@
   button { background: #3a3a3e; color: #eee; border: 1px solid #666; border-radius: 5px; padding: 4px 6px; cursor: pointer; font-size: 12px; }
   button:hover { background: #4a4a50; }
   button.on { background: #2f6fed; border-color: #2f6fed; }
+  button.done { border-color: #2f6fed; }
+  button.done::after { content: " ✓"; }
   .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1px solid #fff8; }
   .cls { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
   .cls input[type=color] { width: 26px; height: 20px; padding: 0; border: 0; background: none; }
@@ -78,6 +80,13 @@
       <div id="toolTitle" class="vname" style="display:none"></div>
       <div class="row wrap" id="segBrushes" style="display:none"></div>
       <label>Taille : <span id="sizeVal">1</span> mm <input id="size" type="range" min="0.5" max="20" step="0.5" value="1"></label>
+      <div id="neckBox" style="display:none">
+        <div class="small" id="neckName"></div>
+        <select id="neckTarget" style="display:none"></select>
+        <div class="row"><button id="neckMinus">− Collet</button><button id="neckPlus">+ Collet</button></div>
+        <label class="small"><input id="neckLocal" type="checkbox"> Seulement autour du réticule (rayon = taille)</label>
+        <div class="small" id="neckMsg"></div>
+      </div>
       <!-- Pinceau sphérique retiré du panneau (16/11/2026) : le pinceau peint seulement dans la coupe affichée. -->
       <input id="sphere" type="checkbox" style="display:none">
       <div id="freeTools">
@@ -279,6 +288,10 @@ async function build(args) {
   // jamais toucher un bleb. activeSeg : cet outil est ouvert (une seule correction à la fois : bleb OU segmentation).
   const segEdit = guided && !!args.seg_edit, ARTERY = args.artery_label || 1, SEG = "seg";
   let activeSeg = false, segLabel = PARENT;
+  // « + » / « − » au collet (03/12/2026) : neckTarget = voisin du collet de l'anévrisme (artère par défaut, ou un bleb) ;
+  // neckMaskCur = voxels du collet en cours (surbrillance jaune en 2D et en 3D) ; refreshNeck est défini en phase 2.
+  let neckTarget = ARTERY, neckMaskCur = null, refreshNeck = () => {}, pick3DHook = () => {};
+  const NECK_RGB = [255, 210, 77];
 
   // --- état ---------------------------------------------------------------------------------------
   const cur = (args.center || [nx >> 1, ny >> 1, nz >> 1]).slice();
@@ -307,7 +320,7 @@ async function build(args) {
   function drawPlane(pl) {
     const p = panes[pl];
     layout(p);
-    MPR.renderSlice(pl, v, cur, v.image, v.labels, lut, colors256, alpha, p.img.data);
+    MPR.renderSlice(pl, v, cur, v.image, v.labels, lut, colors256, alpha, p.img.data, neckMaskCur);
     p.offCtx.putImageData(p.img, 0, 0);
     const ctx = p.ctx, { w, h } = p.info;
     ctx.setTransform(p.dpr, 0, 0, p.dpr, 0, 0);
@@ -354,10 +367,12 @@ async function build(args) {
       ((curC[id] || 0) * voxMm3).toFixed(1) + " mm³) — initial : " + (initCounts[id] || 0));
     if (segEdit) {                       // bilan de la correction de l'anévrisme et des artères (voxels ajoutés / retirés)
       const sc = MPR.segChanges(v, ARTERY), any = sc.anevrismeAjoutes + sc.anevrismeRetires + sc.arteresAjoutes + sc.arteresRetires;
-      const txt = any ? "Modifiée — anévrisme : +" + sc.anevrismeAjoutes + " / −" + sc.anevrismeRetires + " voxels ; artères : +" +
-        sc.arteresAjoutes + " / −" + sc.arteresRetires + " voxels." : "Inchangée.";
+      const aj = (x) => x + (x > 1 ? " voxels ajoutés" : " voxel ajouté"), re = (x) => x + (x > 1 ? " retirés" : " retiré");
+      const txt = any ? "Segmentation modifiée — anévrisme : " + aj(sc.anevrismeAjoutes) + ", " + re(sc.anevrismeRetires) +
+        " ; artères : " + aj(sc.arteresAjoutes) + ", " + re(sc.arteresRetires) + "." : "Segmentation initiale inchangée.";
       $("segInfo").textContent = txt;                          // affiché sous le bouton, outil ouvert ou fermé
     }
+    refreshNeck();
     const b = classes[brushLabel];
     $("stats").style.whiteSpace = "pre-wrap";
     $("stats").textContent = (editable && b && !guided ? "Pinceau : " + b.name + " (label " + brushLabel + ")\n" : "") +
@@ -413,9 +428,18 @@ async function build(args) {
   }
   function update3DColors() {
     if (!three || !three.mesh) return;
-    const g = three.mesh.geometry, col = g.getAttribute("color").array, vl = three.vlabels;
+    const g = three.mesh.geometry, col = g.getAttribute("color").array, vl = three.vlabels, pos = g.getAttribute("position").array;
+    const nm = neckMaskCur;
+    const onNeck = (i) => {                    // sommet à moins d'un voxel du collet en cours de correction
+      const ci = Math.round(pos[3 * i] / v.sx), cj = Math.round(pos[3 * i + 1] / v.sy), ck = Math.round(pos[3 * i + 2] / v.sz);
+      for (let dk = -1; dk <= 1; dk++) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = ci + di, b = cj + dj, c = ck + dk;
+        if (a >= 0 && b >= 0 && c >= 0 && a < v.nx && b < v.ny && c < v.nz && nm[a + v.nx * (b + v.ny * c)]) return true;
+      }
+      return false;
+    };
     for (let i = 0; i < vl.length; i++) {
-      const c = classes[vl[i]], rgb = c ? hexToRgb(c.hex) : fallbackRgb;
+      const c = classes[vl[i]], rgb = nm && onNeck(i) ? NECK_RGB : (c ? hexToRgb(c.hex) : fallbackRgb);
       col[3 * i] = rgb[0] / 255; col[3 * i + 1] = rgb[1] / 255; col[3 * i + 2] = rgb[2] / 255;
     }
     g.getAttribute("color").needsUpdate = true;
@@ -549,11 +573,18 @@ async function build(args) {
       down3D = null;
       if (moved < 4) {
         const h = pick3D(ev);
-        if (h) { const vox = pointToVox(h.point); cur[0] = vox[0]; cur[1] = vox[1]; cur[2] = vox[2]; update3DMarker(); requestDraw(); }
+        if (h) {
+          const vox = pointToVox(h.point); cur[0] = vox[0]; cur[1] = vox[1]; cur[2] = vox[2];
+          pick3DHook(labelNearPos(h.point.x, h.point.y, h.point.z));   // outil anévrisme : clic sur un bleb = son collet
+          update3DMarker(); requestDraw();
+        }
       }
     }
   }
-  function update3DMarker() { if (three) { three.marker.position.set(cur[0] * v.sx, cur[1] * v.sy, cur[2] * v.sz); render3D(); } }
+  function update3DMarker() {
+    if (three) { three.marker.position.set(cur[0] * v.sx, cur[1] * v.sy, cur[2] * v.sz); render3D(); }
+    if ($("neckLocal").checked) refreshNeck();          // collet « autour du réticule » : suit le réticule
+  }
   let timer3d = null;
   const schedule3D = () => { if ($("auto3d").checked) { clearTimeout(timer3d); timer3d = setTimeout(rebuild3D, 500); } };
 
@@ -729,6 +760,7 @@ async function build(args) {
   const HELP_SEG = {   // outil « Corriger l'anévrisme / les artères »
     paint: "Pinceau « Anévrismes » ou « Artères » (choix au-dessus). Dans les coupes, il pose ce label sur le fond ou sur l'autre label ; dans la vue 3D, il ne fait que réattribuer des voxels entre anévrisme et artères (pour ajouter du volume, peignez dans les coupes). Les blebs ne sont jamais touchés. Clic droit en 3D : rotation.",
     erase: "Gomme : remet au fond les voxels du label choisi (Anévrismes ou Artères), dans les coupes comme dans la vue 3D. Les blebs ne sont jamais touchés. Clic droit en 3D : rotation.",
+    navigate: HELP.navigate + " Outil « Anévrismes » : un clic sur un bleb dans la vue 3D choisit son collet pour « − Collet » / « + Collet ».",
   };
   const modeBtns = document.querySelectorAll("#modes button");
   function setMode(m) {
@@ -911,9 +943,28 @@ async function build(args) {
     // Outils de correction : visibles seulement pour le bleb « activeBleb » (pinceau = ce bleb, gomme = ce bleb seul),
     // ou pour la segmentation initiale (id = SEG : anévrisme et artères). Ouvrir l'un ferme l'autre ; les corrections
     // déjà faites restent. id = null : plus aucun outil.
+    // Allume les boutons d'avis d'un bleb (03/12/2026, bug signalé par F. Bader) : seul l'outil OUVERT est allumé.
+    // Un bleb retouché dont l'outil est fermé garde son avis, affiché « Retoucher ✓ » (classe done) sans être allumé.
+    const paintRow = (id) => {
+      const r = rowsOf[id];
+      if (!r) return;
+      if (added.includes(id)) { for (const x of r.row.children) x.classList.toggle("on", x.textContent === "Dessiner" && activeBleb === id); return; }
+      const verdict = chosenVerdicts[id];
+      for (const x of r.row.children) {
+        const isV = !!verdict && x.dataset.verdict === verdict, done = isV && verdict === "retouche" && activeBleb !== id;
+        x.classList.toggle("on", isV && !done); x.classList.toggle("done", done);
+      }
+    };
     const showTools = (id) => {
+      // Quitter l'outil d'un bleb sans l'avoir retouché annule « Retoucher » (sinon le bouton restait allumé) ;
+      // s'il a été retouché, l'avis reste, affiché « Retoucher ✓ ».
+      const changedNow = MPR.changedByLabel(v);
+      for (const b of verdictBlebs) {
+        if (b.id !== id && chosenVerdicts[b.id] === "retouche" && !(changedNow[b.id] > 0)) delete chosenVerdicts[b.id];
+      }
       activeSeg = id === SEG;
       activeBleb = activeSeg ? null : id;
+      $("neckMsg").textContent = "";
       const open = id !== null;
       $("edit").style.display = open ? "block" : "none";
       $("modes").style.display = open ? "" : "none";
@@ -921,8 +972,8 @@ async function build(args) {
       $("segBrushes").style.display = activeSeg ? "" : "none";
       $("reset").textContent = activeSeg ? "Réinitialiser anévrisme et artères" : "Réinitialiser ce bleb";
       if (segEdit) { $("segEdit").textContent = activeSeg ? "Terminer la correction" : "Corriger l'anévrisme / les artères"; $("segEdit").classList.toggle("on", activeSeg); }
-      for (const k in rowsOf) rowsOf[k].name.style.outline = Number(k) === activeBleb ? "1px solid #ffd24d" : "";
-      if (!open) { setMode("navigate"); updateStats(); return; }
+      for (const k in rowsOf) { rowsOf[k].name.style.outline = Number(k) === activeBleb ? "1px solid #ffd24d" : ""; paintRow(Number(k)); }
+      if (!open) { setMode("navigate"); updateStats(); refreshSave(); return; }
       const t = $("toolTitle"); t.innerHTML = "";
       if (activeSeg) {
         t.appendChild(document.createTextNode("Correction : anévrisme et artères"));
@@ -933,7 +984,77 @@ async function build(args) {
         setBrush(id);
       }
       setMode(mode === "navigate" ? "paint" : mode);            // met aussi à jour l'aide (propre à chaque outil)
+      refreshSave();
     };
+    // --- « − Collet » / « + Collet » (03/12/2026, Fakhrielddine Bader, Florent Autrusseau) --------------------------
+    // Chaque clic déplace d'une couche de voxels, en 3D et sur toute sa surface, le collet entre l'élément corrigé (E)
+    // et son voisin (N) ; l'élément ne prend qu'à son voisin et ne rend qu'à lui (jamais le fond ni une autre composante).
+    //   retouche d'un bleb / nouveau bleb : bleb / anévrisme ;  artères : artères / anévrisme ;
+    //   anévrisme : anévrisme / artères (par défaut) ou anévrisme / un bleb choisi (liste, ou clic sur le bleb en 3D).
+    // Déplacer le collet d'un bleb depuis l'outil anévrisme fait passer ce bleb à « Retoucher » (un bleb gardé n'est
+    // jamais modifié). Option : seulement dans la sphère de rayon « Taille » autour du réticule. Un clic = un trait.
+    const labelName = (id) => (classes[id] ? classes[id].name : "label " + id);
+    const neckPair = () => {
+      if (activeSeg) return segLabel === ARTERY ? { E: ARTERY, N: PARENT } : { E: PARENT, N: neckTarget };
+      return activeBleb !== null ? { E: activeBleb, N: PARENT } : null;
+    };
+    const neckBlebs = () => verdictBlebs.filter((b) => chosenVerdicts[b.id] !== "supprime").map((b) => b.id).concat(added).filter((id) => classes[id]);
+    const neckRegion = () => ($("neckLocal").checked ? { i: cur[0], j: cur[1], k: cur[2], r: radiusMm() } : null);
+    const fillNeckTargets = () => {
+      const sel = $("neckTarget"), show = activeSeg && segLabel === PARENT;
+      sel.style.display = show ? "" : "none";
+      if (!show) return;
+      const ids = neckBlebs();
+      if (neckTarget !== ARTERY && !ids.includes(neckTarget)) neckTarget = ARTERY;
+      sel.innerHTML = "";
+      for (const id of [ARTERY].concat(ids)) {
+        const o = document.createElement("option"); o.value = String(id);
+        o.textContent = id === ARTERY ? "Collet avec les artères" : "Collet avec " + labelName(id);
+        sel.appendChild(o);
+      }
+      sel.value = String(neckTarget);
+    };
+    on($("neckTarget"), "change", () => { neckTarget = Number($("neckTarget").value); $("neckMsg").textContent = ""; refreshNeck(); });
+    on($("neckLocal"), "change", () => refreshNeck());
+    refreshNeck = () => {
+      const pr = neckPair(), old = neckMaskCur;
+      $("neckBox").style.display = pr ? "" : "none";
+      neckMaskCur = null;
+      if (pr) {
+        fillNeckTargets();
+        const e = labelName(pr.E), nn = labelName(pr.N);
+        $("neckName").textContent = "Collet " + e + " / " + nn + " (en jaune) : « + » donne une couche de voxels de " + nn +
+          " à " + e + ", « − » l'inverse.";
+        neckMaskCur = MPR.neckMask(v, pr.E, pr.N, neckRegion());
+        $("neckPlus").disabled = $("neckMinus").disabled = !neckMaskCur;
+        $("neckPlus").title = $("neckMinus").title = neckMaskCur ? "" : (pr.E >= BLEB && activeBleb !== null ?
+          "Pas de collet : dessinez d'abord le bleb sur l'anévrisme." : "Pas de contact entre " + e + " et " + nn + (neckRegion() ? " autour du réticule." : "."));
+      }
+      if (old || neckMaskCur) { update3DColors(); requestDraw(); }
+    };
+    pick3DHook = (lab) => {
+      if (!(activeSeg && segLabel === PARENT) || lab < BLEB || !neckBlebs().includes(lab)) return;
+      neckTarget = lab; $("neckMsg").textContent = "Collet choisi : anévrisme / " + labelName(lab) + ".";
+      refreshNeck();
+    };
+    const neckMove = (grow) => {
+      const pr = neckPair();
+      if (!pr) return;
+      const nMoved = MPR.moveNeck(v, pr.E, pr.N, grow, neckRegion());
+      if (!nMoved) { $("neckMsg").textContent = "Aucun voxel déplacé : pas de collet entre " + labelName(pr.E) + " et " + labelName(pr.N) + "."; return; }
+      let extra = "";
+      if (activeSeg && pr.N >= BLEB && !added.includes(pr.N) && chosenVerdicts[pr.N] !== "retouche") {
+        if (chosenVerdicts[pr.N] === "supprime") { MPR.restoreLabel(v, pr.N); markDeleted(pr.N, false); }
+        chosenVerdicts[pr.N] = "retouche"; paintRow(pr.N);
+        extra = "\n" + labelName(pr.N) + " : avis passé à « Retoucher ».";
+      }
+      const g = grow ? pr.E : pr.N, l = grow ? pr.N : pr.E;
+      $("neckMsg").textContent = (grow ? "+" : "−") + " Collet : " + nMoved + " voxel" + (nMoved > 1 ? "s" : "") + " passé" +
+        (nMoved > 1 ? "s" : "") + " de " + labelName(l) + " à " + labelName(g) + "." + extra;
+      hint = ""; updateStats(); scheduleSend(); schedule3D(); requestDraw(); refreshSave();
+    };
+    on($("neckPlus"), "click", () => neckMove(true));
+    on($("neckMinus"), "click", () => neckMove(false));
     if (segEdit) {   // « Corriger l'anévrisme / les artères » : ouvre l'outil ; un second clic le ferme (corrections gardées)
       $("segBox").style.display = "";
       const nm = $("segName"); nm.innerHTML = "";
@@ -1009,9 +1130,9 @@ async function build(args) {
             if (was === "supprime" && now !== "supprime") { MPR.restoreLabel(v, b.id); markDeleted(b.id, false); }
             if (now === "supprime" && was !== "supprime") { MPR.hideLabel(v, b.id); markDeleted(b.id, true); }
             if (was === "supprime" || now === "supprime") { updateStats(); scheduleSend(); schedule3D(); requestDraw(); }
-            for (const x of row.children) x.classList.toggle("on", !undo && x === btn);
             if (!undo && o.value === "retouche") showTools(b.id);
             else if (activeBleb === b.id) showTools(null);
+            paintRow(b.id);
             refreshSave();
           });
           row.appendChild(btn);
@@ -1060,7 +1181,7 @@ async function build(args) {
   showMessage("");
 
   S = {
-    sceneId: args.scene_id, v, cur, panes, classes, get three() { return three; },
+    sceneId: args.scene_id, v, cur, panes, classes, get three() { return three; }, get neck() { return neckMaskCur; },
     api: { drawAll: requestDraw, setMode, setBrush, sendValue, rebuild3D, endDrag },
     teardown() {
       clearTimeout(sendTimer); clearTimeout(timer3d); cleanups.forEach((f) => f()); if (ro) ro.disconnect();

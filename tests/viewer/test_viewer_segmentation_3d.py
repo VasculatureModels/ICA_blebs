@@ -140,7 +140,8 @@ with Banc() as b:
           f"artère {n[1]} -> {d1[1]}, anévrisme {n[2]} -> {d1[2]}, fond {n[0]} -> {d1[0]}")
     check("3. les blebs n'ont pas bougé", d1[3] == n[3] and d1[4] == n[4])
     info = b.fr.evaluate("document.getElementById('segInfo').textContent")
-    check("3. bilan affiché dans le panneau", info.startswith("Modifiée") and f"+{gagne} " in info and f"−{gagne} " in info, info)
+    check("3. bilan affiché dans le panneau, en clair", info.startswith("Segmentation modifiée — anévrisme : ") and
+          f"anévrisme : {gagne} voxels ajoutés, 0 retiré" in info and f"artères : 0 voxel ajouté, {gagne} retirés" in info, info)
     mode(b, "erase"); peindre(b)
     d2 = {k: b.compte(k) for k in range(5)}
     check("3. gomme « Anévrismes » : seulement le label choisi, remis au fond", d2[2] == n[2] and d2[1] == d1[1] and d2[0] == n[0] + gagne,
@@ -157,7 +158,7 @@ with Banc() as b:
     b.fr.evaluate("document.getElementById('reset').click()")
     check("3. « Réinitialiser anévrisme et artères » : segmentation d'origine",
           b.fr.evaluate("S.v.labels.every((x, i) => x === S.v.init[i])") and
-          b.fr.evaluate("document.getElementById('segInfo').textContent") == "Inchangée.")
+          b.fr.evaluate("document.getElementById('segInfo').textContent") == "Segmentation initiale inchangée.")
     b.fr.evaluate("document.getElementById('undo').click()")
     check("3. « Annuler » défait la réinitialisation", {k: b.compte(k) for k in range(5)} == avant)
     b.fr.evaluate("document.getElementById('reset').click()")
@@ -171,9 +172,8 @@ with Banc() as b:
     outil_segmentation(b)
     check("3. rouvrir l'outil de segmentation ferme la retouche du bleb",
           b.fr.evaluate("document.getElementById('toolTitle').textContent") == "Correction : anévrisme et artères")
-    b.bouton_bleb("Bleb 1", "Retoucher")                  # déjà choisi, sans retouche : ce clic annule le choix
-    check("3. « Retoucher » sans retouche annulé (comme avant)",
-          not b.fr.evaluate("[...document.querySelectorAll('#evalOpts .row button.on')].length"))
+    check("3. passer à l'outil de segmentation sans avoir retouché Bleb 1 annule son « Retoucher » (03/12/2026)",
+          not b.fr.evaluate("[...document.querySelectorAll('#evalOpts .row button.on, #evalOpts .row button.done')].length"))
     outil_segmentation(b)
 
     # pinceau 3D : il réattribue des voxels entre artère et anévrisme, sans ajouter de fond

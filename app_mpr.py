@@ -76,6 +76,11 @@ Historique :
       voxels ajoutés / retirés à l'anévrisme et aux artères. BLEB_EDIT_SEG=0 retire l'outil (protocole de l'étude) ;
     - vue 3D : masquer une composante (anévrisme, bleb) laisse une surface fermée (le collet reste visible sur
       l'artère, comme dans Slicer) au lieu d'un trou ; rotation libre, sans blocage au-dessus ou au-dessous de l'objet.
+    03/12/2026, Fakhrielddine Bader :
+    - phase 2 : « − Collet » / « + Collet » dans chaque outil (bleb, nouveau bleb, anévrisme, artères) : chaque clic
+      déplace d'une couche de voxels, en 3D, le collet entre l'élément et son voisin (surligné en jaune) ;
+    - « Retoucher » ne reste plus allumé quand on passe à un autre outil (annulé s'il n'y a pas eu de retouche,
+      affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
