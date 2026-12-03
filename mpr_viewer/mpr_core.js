@@ -62,7 +62,7 @@
   };
 
   // colors : tableau de 256 entrées [r,g,b] ou null (label masqué) ; alpha : 0..1 ; out : Uint8ClampedArray w*h*4
-  // neck (facultatif) : masque des voxels du collet en cours de correction, dessinés en jaune (03/12/2026)
+  // neck (facultatif) : masque des voxels du collet en cours de correction, dessinés en blanc (03/12/2026)
   MPR.renderSlice = function (plane, d, cur, image, labels, lut, colors, alpha, out, neck) {
     const { w, h } = MPR.planeInfo(plane, d);
     const { base, sc, sr } = MPR.planeStrides(plane, d, cur);
@@ -74,7 +74,7 @@
         const g = image ? lut[image[idx]] : 0;
         let r = g, gg = g, b = g;
         const lab = labels[idx];
-        if (neck && neck[idx]) { r = r * 0.2 + 255 * 0.8; gg = gg * 0.2 + 210 * 0.8; b = b * 0.2 + 77 * 0.8; }
+        if (neck && neck[idx]) { r = r * 0.2 + 204; gg = gg * 0.2 + 204; b = b * 0.2 + 204; }
         else if (lab) {
           const c = colors[lab];
           if (c) { r = r * ia + c[0] * alpha; gg = gg * ia + c[1] * alpha; b = b * ia + c[2] * alpha; }

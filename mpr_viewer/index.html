@@ -289,9 +289,10 @@ async function build(args) {
   const segEdit = guided && !!args.seg_edit, ARTERY = args.artery_label || 1, SEG = "seg";
   let activeSeg = false, segLabel = PARENT;
   // « + » / « − » au collet (03/12/2026) : neckTarget = voisin du collet de l'anévrisme (artère par défaut, ou un bleb) ;
-  // neckMaskCur = voxels du collet en cours (surbrillance jaune en 2D et en 3D) ; refreshNeck est défini en phase 2.
-  let neckTarget = ARTERY, neckMaskCur = null, refreshNeck = () => {}, pick3DHook = () => {};
-  const NECK_RGB = [255, 210, 77];
+  // neckMaskCur = voxels du collet en cours (surbrillance blanche en 2D et en 3D) ; refreshNeck est défini en phase 2.
+  let neckTarget = ARTERY, neckMaskCur = null, neckPairCur = null, refreshNeck = () => {}, pick3DHook = () => {};
+  // Blanc (03/12/2026) : le jaune d'abord choisi se confondait avec le jaune du Bleb 1 (signalé par F. Bader).
+  const NECK_RGB = [255, 255, 255];
 
   // --- état ---------------------------------------------------------------------------------------
   const cur = (args.center || [nx >> 1, ny >> 1, nz >> 1]).slice();
@@ -429,12 +430,20 @@ async function build(args) {
   function update3DColors() {
     if (!three || !three.mesh) return;
     const g = three.mesh.geometry, col = g.getAttribute("color").array, vl = three.vlabels, pos = g.getAttribute("position").array;
-    const nm = neckMaskCur;
-    const onNeck = (i) => {                    // sommet à moins d'un voxel du collet en cours de correction
+    const nm = neckMaskCur, E = neckPairCur ? neckPairCur.E : -1;
+    // Sommet sur le collet : son voisinage (3 × 3 × 3 voxels) contient des voxels du collet DES DEUX CÔTÉS (élément et
+    // voisin). On voit ainsi la ligne où les deux surfaces se rejoignent (ou la base de l'élément s'il est masqué),
+    // sans déborder sur l'élément ni sur son voisin (03/12/2026 ; avant, une large bande autour du bleb).
+    const onNeck = (i) => {
       const ci = Math.round(pos[3 * i] / v.sx), cj = Math.round(pos[3 * i + 1] / v.sy), ck = Math.round(pos[3 * i + 2] / v.sz);
+      let hasE = false, hasN = false;
       for (let dk = -1; dk <= 1; dk++) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const a = ci + di, b = cj + dj, c = ck + dk;
-        if (a >= 0 && b >= 0 && c >= 0 && a < v.nx && b < v.ny && c < v.nz && nm[a + v.nx * (b + v.ny * c)]) return true;
+        if (a < 0 || b < 0 || c < 0 || a >= v.nx || b >= v.ny || c >= v.nz) continue;
+        const idx = a + v.nx * (b + v.ny * c);
+        if (!nm[idx]) continue;
+        if (v.labels[idx] === E) hasE = true; else hasN = true;
+        if (hasE && hasN) return true;
       }
       return false;
     };
@@ -1019,11 +1028,11 @@ async function build(args) {
     refreshNeck = () => {
       const pr = neckPair(), old = neckMaskCur;
       $("neckBox").style.display = pr ? "" : "none";
-      neckMaskCur = null;
+      neckMaskCur = null; neckPairCur = pr;
       if (pr) {
         fillNeckTargets();
         const e = labelName(pr.E), nn = labelName(pr.N);
-        $("neckName").textContent = "Collet " + e + " / " + nn + " (en jaune) : « + » donne une couche de voxels de " + nn +
+        $("neckName").textContent = "Collet " + e + " / " + nn + " (en blanc) : « + » donne une couche de voxels de " + nn +
           " à " + e + ", « − » l'inverse.";
         neckMaskCur = MPR.neckMask(v, pr.E, pr.N, neckRegion());
         $("neckPlus").disabled = $("neckMinus").disabled = !neckMaskCur;

@@ -39,14 +39,14 @@ def boutons(b, classe):
                          ".map(x => x.closest('.row').previousElementSibling.textContent.trim() + ':' + x.textContent)")
 
 
-COLLET = """() => {   // voxels du collet surligné : labels présents ; sommets 3D jaunes
-    const m = S.neck; if (!m) return { n: 0, labels: [], jaunes: 0 };
+COLLET = """() => {   // voxels du collet surligné : labels présents ; sommets 3D blancs
+    const m = S.neck; if (!m) return { n: 0, labels: [], blancs: 0 };
     const labs = new Set(); let n = 0;
     for (let i = 0; i < m.length; i++) if (m[i]) { n++; labs.add(S.v.labels[i]); }
-    let jaunes = 0;
+    let blancs = 0;
     if (S.three && S.three.mesh) { const c = S.three.mesh.geometry.getAttribute('color').array;
-      for (let i = 0; i < c.length; i += 3) if (c[i] > 0.99 && Math.abs(c[i+1] - 210/255) < 0.01 && Math.abs(c[i+2] - 77/255) < 0.01) jaunes++; }
-    return { n, labels: [...labs].sort((a, b) => a - b), jaunes };
+      for (let i = 0; i < c.length; i += 3) if (c[i] > 0.99 && c[i+1] > 0.99 && c[i+2] > 0.99) blancs++; }
+    return { n, labels: [...labs].sort((a, b) => a - b), blancs };
 }"""
 
 
@@ -65,7 +65,13 @@ with Banc() as b:
     check("1. Bleb 1 : collet bleb / anévrisme surligné", c["n"] > 0 and c["labels"] == [2, 3] and "Bleb 1 / Anévrismes" in texte(b, "neckName"),
           f"{c} {texte(b, 'neckName')[:40]}")
     if has3d:
-        check("1. collet jaune dans la vue 3D", c["jaunes"] > 0, str(c["jaunes"]))
+        check("1. collet blanc dans la vue 3D", c["blancs"] > 0, str(c["blancs"]))
+        # 03/12/2026 (F. Bader) : le collet était en jaune, comme le Bleb 1, et couvrait le bleb et une large bande autour.
+        pal = b.fr.evaluate("Object.values(S.classes).map(c => c.hex.toLowerCase())") + ["#ffd700", "#00e5ff", "#ff4dd2", "#7cfc00", "#ff8c00", "#b388ff", "#ff5252", "#40e0b0"]
+        check("1. couleur du collet distincte de toutes les couleurs de composantes", "#ffffff" not in pal, str(pal))
+        reste = b.fr.evaluate("""() => { const c = S.three.mesh.geometry.getAttribute('color').array, vl = S.three.vlabels; let n = 0, k = 0;
+            for (let i = 0; i < vl.length; i++) if (vl[i] === 3) { n++; if (!(c[3*i] > 0.99 && c[3*i+1] > 0.99 && c[3*i+2] > 0.99)) k++; } return k / n; }""")
+        check("1. le collet ne recouvre pas le bleb (au moins la moitié du bleb garde sa couleur)", reste > 0.5, f"{reste:.2f}")
     cliquer(b, "neckPlus"); d = ecart(n0, comptes(b))
     check("1. « + » : le bleb prend une couche à l'anévrisme, rien d'autre ne change", set(d) == {2, 3} and d[3] == -d[2] > 0, str(d))
     check("1. message du clic", "passés de Anévrismes à Bleb 1" in texte(b, "neckMsg"), texte(b, "neckMsg"))

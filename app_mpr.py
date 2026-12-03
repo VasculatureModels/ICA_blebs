@@ -78,7 +78,7 @@ Historique :
       l'artère, comme dans Slicer) au lieu d'un trou ; rotation libre, sans blocage au-dessus ou au-dessous de l'objet.
     03/12/2026, Fakhrielddine Bader :
     - phase 2 : « − Collet » / « + Collet » dans chaque outil (bleb, nouveau bleb, anévrisme, artères) : chaque clic
-      déplace d'une couche de voxels, en 3D, le collet entre l'élément et son voisin (surligné en jaune) ;
+      déplace d'une couche de voxels, en 3D, le collet entre l'élément et son voisin (surligné en blanc) ;
     - « Retoucher » ne reste plus allumé quand on passe à un autre outil (annulé s'il n'y a pas eu de retouche,
       affiché « Retoucher ✓ » sinon) ; bilan de la correction de l'anévrisme et des artères écrit en clair.
 
