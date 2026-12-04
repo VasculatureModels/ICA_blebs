@@ -13,3 +13,10 @@ __pycache__/
 notes_observateurs*.csv
 notes_libres*.csv
 resultats/
+
+# Données d'entrée (images, segmentations, volumes complets, annotations de la formation) : sur UNCloud depuis le
+# 04/12/2026 (demande de Romain : pas d'images téléchargeables depuis GitHub). L'application les lit en local si elles
+# sont là (PC de calcul), sinon sur UNCloud (section [donnees] des secrets). Elles ne reviennent jamais dans le dépôt.
+images/
+images_full/
+formation/

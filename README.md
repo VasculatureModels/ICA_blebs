@@ -26,7 +26,7 @@ Each observer has a unique identifier and an associated playlist (a set of 50 ca
 
 The three datasets are sampled from the **144 eligible cases** listed in `playlist_eligibles.txt`: the 146 cases included in the study playlist dated November 17, 2026, minus the 2 cases excluded in `cas_exclus.txt`. A total of 110 cases are selected (20 shared cases + 3 × 30 observer-specific cases), while the remaining 34 are not selected.
 
-The image and segmentation data are stored in the `images/` directory, alongside `app_mpr.py`.
+The image and segmentation data are read from the `images/` directory, alongside `app_mpr.py`, or from UNCloud when it is absent (see [Input Data on UNCloud](#input-data-on-uncloud-not-in-the-repository)).
 
 Observers launch the application **without any command-line arguments**, enter their identifier (uppercase or lowercase), and click "Start Test" to load their assigned playlist.
 
@@ -43,7 +43,7 @@ Case selection is deterministic and depends on the identifier: entering the same
 
 If `playlist_eligibles.txt` is missing, a free-access identifier draws cases from the three study playlists. If `playlist_globale.txt` is missing, the `GLOB` identifier is rejected; likewise for `FULL` without `playlist_FULL.txt`.
 
-**Full images (`FULL`).** The 4 patients are complete volumes (image, segmentation, segmentation with blebs), not 64³ crops, with exactly the same labels as the crops (arteries 1, aneurysm 2, one label per bleb from 3). They are produced on the computing PC by `cohort_tools/cas1_export_observer_full.py` (CAS1 repository, same options as the study crops; it also checks, voxel by voxel, that each full volume contains the study crop at its position). Its `images_full/` folder and `playlist_FULL.txt` are stored in the repository (decision of December 3, 2026, so that the deployed application can use them). The viewer receives only the box around the labels plus 12 voxels; the corrected segmentation is saved in the full original volume. Responses are stored separately, like other identifiers not included in the study.
+**Full images (`FULL`).** The 4 patients are complete volumes (image, segmentation, segmentation with blebs), not 64³ crops, with exactly the same labels as the crops (arteries 1, aneurysm 2, one label per bleb from 3). They are produced on the computing PC by `cohort_tools/cas1_export_observer_full.py` (CAS1 repository, same options as the study crops; it also checks, voxel by voxel, that each full volume contains the study crop at its position). `playlist_FULL.txt` is stored in the repository; the `images_full/` folder is on UNCloud (or local). The viewer receives only the box around the labels plus 12 voxels; the corrected segmentation is saved in the full original volume. Responses are stored separately, like other identifiers not included in the study.
 
 Environment variables: `BLEB_FREE_N_CASES` (50), `BLEB_FREE_PLAYLIST`, `BLEB_GLOBAL_PLAYLIST`.
 
@@ -166,7 +166,7 @@ formation/JB/cas001_<case>_corrige.nii.gz ...   (the files of resultats/correcti
 formation/VL/cas007_<case>_corrige.nii.gz ...   (the files of resultats/corrections_VL_<session>/)
 ```
 
-A case is "common" (and not shown) when the same `<case>` is found in two folders (the `casNNN_` prefix and the `_corrige` suffix are ignored). `BLEB_FORMATION_EXPERTS=JB,VL` selects the expert subfolders; by default, all subfolders are used. The `formation/` folder is stored in the repository (decision of December 3, 2026, so that the deployed application can use it).
+A case is "common" (and not shown) when the same `<case>` is found in two folders (the `casNNN_` prefix and the `_corrige` suffix are ignored). `BLEB_FORMATION_EXPERTS=JB,VL` selects the expert subfolders; by default, all subfolders are used. The `formation/` folder is on UNCloud (or local), never in the repository.
 
 ## Output Files
 
@@ -188,11 +188,12 @@ A case is "common" (and not shown) when the same `<case>` is found in two folder
 | `playlist_eligibles.txt` | The 144 eligible cases: input for study dataset generation and source for free-access identifiers |
 | `playlist_globale.txt` | Entire cohort (for `GLOB…` identifiers); added with the export of the full cohort |
 | `cas_exclus.txt` | Cases excluded from the study, with reasons and decisions |
-| `images/` | Cropped data: image, segmentation (arteries and aneurysm), and bleb pre-segmentation for each case |
+| `images/` (local or UNCloud, never in the repository) | Cropped data: image, segmentation (arteries and aneurysm), and bleb pre-segmentation for each case |
 | `outils/tirer_jeux.py` | Study dataset generation; tests: `python tests/test_tirer_jeux.py` |
 | `outils/verifier_sorties.py` | Validation of assessment output files (study and out-of-study identifiers) |
-| `images_full/`, `playlist_FULL.txt` | Full images for the `FULL` identifier |
-| `formation/` | Expert annotations for the training mode, one subfolder per expert |
+| `donnees_distantes.py` | Reading of the input data from UNCloud (WebDAV), with a local cache |
+| `images_full/` (local or UNCloud, never in the repository), `playlist_FULL.txt` | Full images for the `FULL` identifier |
+| `formation/` (local or UNCloud, never in the repository) | Expert annotations for the training mode, one subfolder per expert |
 | `pyproject.toml`, `requirements.txt` | Environment configuration (uv or pip); Streamlit Cloud uses `requirements.txt` |
 
 ## Verifying Recorded Assessment Results
@@ -206,6 +207,26 @@ uv run python outils/verifier_sorties.py --sorties ~/mes_sorties --observateur m
 End-to-end test (simulates a complete assessment, then deliberately modifies the output files):
 
 `uv run python tests/test_verifier_sorties.py`.
+
+## Input Data on UNCloud (Not in the Repository)
+
+Since December 4, 2026, the input data (`images/`, `images_full/`, `formation/`) are no longer stored in the repository: they are kept in a folder on UNCloud (Nextcloud of Nantes Université), so that patient images cannot be downloaded from GitHub. The playlists (lists of file names) stay in the repository.
+
+- The UNCloud folder has the same layout as the repository: `images/…`, `images_full/…`, `formation/JB/…`, `formation/VL/…`.
+- A file that exists locally is read locally (computing PC, as before). Otherwise the application downloads it from UNCloud, once, into a cache on the server (`BLEB_DATA_CACHE`, by default a temporary folder, never inside the repository), and reads it from there. Nothing is ever written to that UNCloud folder.
+- Configuration, in the application secrets (Streamlit Cloud: "Settings" > "Secrets"; locally: `.streamlit/secrets.toml`, never committed):
+
+```toml
+[donnees]
+url = "https://uncloud.univ-nantes.fr"
+share_token = "token-of-the-link"       # READ-ONLY share link of the folder: .../s/<token>
+share_password = "password-of-the-link" # recommended
+folder = ""                             # subfolder inside the share (empty: its root)
+# or a dedicated account: user = "...", password = "app password", folder = "ICA_blebs_data"
+```
+
+- Without a `[donnees]` section, everything is read locally, as before. The sidebar shows "Images lues sur …" when the UNCloud source is active.
+- This prevents downloading the images from GitHub, not from the application: whoever opens the application sees the images, and the browser receives the displayed region. Access to the application itself must therefore be restricted (private app with invited viewers, or hosting on a university machine).
 
 ## Deployment on Streamlit Community Cloud
 
@@ -241,6 +262,8 @@ Community Cloud storage is ephemeral: results are uploaded after every click on 
   - "− Neck" / "+ Neck" hidden by default (`BLEB_COLLET=1` shows it).
   - `FULL` identifier: 4 patients as full images (no cropping), all cases of `playlist_FULL.txt`, results stored separately; `outils/verifier_sorties.py` also checks sessions of identifiers not included in the study (`notes_libres.csv`).
   - Copyright notice added to this README.
+- **December 4, 2026 – Fakhrielddine Bader** (request of Romain):
+  - Input data read from UNCloud (`[donnees]` secrets section) instead of the repository: `images/`, `images_full/` and `formation/` leave the repository and are listed in `.gitignore`. Local files are still read first; downloaded files are cached outside the repository.
   - `formation/`, `images_full/` and `playlist_FULL.txt` added to the repository, so that Florent Autrusseau can try the training mode and `FULL` in the deployed application.
  
 

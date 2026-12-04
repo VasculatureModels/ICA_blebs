@@ -89,6 +89,9 @@ Historique :
       « Cas précédent » / « Cas suivant » et plein écran (bouton ou double-clic) dans la fenêtre du viewer ;
     - « − / + Collet » masqué par défaut (BLEB_COLLET=1 l'affiche).
     - identifiant FULL : les 4 patients de playlist_FULL.txt en images complètes (sans découpe), résultats à part.
+    04/12/2026, Fakhrielddine Bader (demande de Romain) :
+    - données d'entrée (images/, images_full/, formation/) lues sur UNCloud si elles ne sont pas en local (section
+      [donnees] des secrets, donnees_distantes.py) : elles quittent le dépôt GitHub.
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
@@ -111,6 +114,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import results_tools as rt
+from donnees_distantes import DonneesDistantes
 from mpr_utils import (
     counts_to_str,
     crop_bounds,
@@ -163,9 +167,8 @@ GLOBAL_PLAYLIST = Path(os.path.abspath(os.path.expanduser(
 # Identifiants à playlist fixe (03/12/2026) : hors étude (résultats à part, comme les identifiants libres), mais ils
 # reçoivent TOUS les cas d'une playlist donnée, sans tirage (l'ordre reste mélangé à chaque passation).
 #  - FULL : 4 patients en images complètes, sans découpe (images_full/, produit par l'outil CAS1
-#    cohort_tools/cas1_export_observer_full.py, mêmes labels que les découpes). images_full/ et playlist_FULL.txt sont
-#    dans le dépôt depuis le 03/12/2026 (décision de F. Bader, pour l'essai de F. Autrusseau sur l'application
-#    déployée). L'application n'envoie au navigateur que la
+#    cohort_tools/cas1_export_observer_full.py, mêmes labels que les découpes). playlist_FULL.txt est dans le dépôt ;
+#    images_full/ est en local ou sur UNCloud (04/12/2026, jamais dans le dépôt). L'application n'envoie au navigateur que la
 #    boîte des labels + CROP_MARGIN_VOX, et l'export remet la correction dans le volume complet d'origine.
 FIXED_PLAYLISTS = {"FULL": ("playlist_FULL.txt", "les 4 patients en images complètes (sans découpe)")}
 FREE_RESULTS_DIR = RESULTS_DIR / "libres"
@@ -191,9 +194,25 @@ NECK_TOOLS = os.environ.get("BLEB_COLLET", "0").strip() == "1"
 # expert (par exemple JB/ et VL/), avec ses segmentations (.nii.gz, .nii ou .nrrd, par exemple les fichiers
 # « casNNN_<cas>_corrige.nii.gz » de resultats/corrections_<expert>_<session>/). Un cas est commun quand le même <cas>
 # est dans deux dossiers. BLEB_FORMATION_EXPERTS="JB,VL" choisit les sous-dossiers (sinon : tous).
-# Dossier dans le dépôt depuis le 03/12/2026 (décision de F. Bader, pour l'essai de F. Autrusseau sur l'application déployée).
+# Dossier en local ou sur UNCloud (04/12/2026, demande de Romain), jamais dans le dépôt.
 FORMATION_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_FORMATION_DIR", str(BASE_DIR / "formation")))))
 FORMATION_HEIGHT = 700
+# Données d'entrée sur UNCloud (04/12/2026, demande de Romain) : avec une section [donnees] dans les secrets, un fichier
+# d'images absent en local est téléchargé depuis UNCloud (même chemin relatif que dans le dépôt), dans un cache du
+# serveur hors du dépôt. Sans cette section, tout est lu en local comme avant. Voir donnees_distantes.py.
+REMOTE_DATA = DonneesDistantes.from_secrets(st, PLAYLIST_DIR)    # chemins relatifs au dossier des playlists
+
+
+def data_file(path: str) -> str:
+    """Chemin lisible d'un fichier de données : en local s'il existe, sinon copie téléchargée depuis UNCloud."""
+    return path if REMOTE_DATA is None or Path(path).is_file() else REMOTE_DATA.fetch(path)
+
+
+def data_listdir(path: Path) -> list[tuple[str, bool]]:
+    """[(nom, est_un_dossier)] d'un dossier de données : en local s'il existe, sinon sur UNCloud."""
+    if path.is_dir():
+        return sorted((p.name, p.is_dir()) for p in path.iterdir())
+    return REMOTE_DATA.listdir(path) if REMOTE_DATA is not None else []
 EXPORT_NIFTI = True  # écrire le masque corrigé en NIfTI
 CROP_MARGIN_VOX = 12  # marge (voxels) autour de la segmentation : seule cette région est envoyée au navigateur
 MAX_VOXELS = 80_000_000  # au-delà (après recadrage), le cas est refusé
@@ -340,7 +359,7 @@ def ordered_cases(playlist: list[str], observer: str, run_id: str) -> tuple[list
 @st.cache_resource(show_spinner="Chargement et préparation des volumes…", max_entries=3)
 def build_case(entry: str) -> dict:
     image, seg = split_entry(entry)
-    return load_case(image, seg, margin=CROP_MARGIN_VOX, max_voxels=MAX_VOXELS)
+    return load_case(data_file(image) if image else None, data_file(seg), margin=CROP_MARGIN_VOX, max_voxels=MAX_VOXELS)
 
 
 # --------------------------------------------------------------------------- #
@@ -357,11 +376,9 @@ def formation_key(path) -> str:
 
 def formation_experts() -> list[str]:
     """Sous-dossiers d'experts de FORMATION_DIR (BLEB_FORMATION_EXPERTS="JB,VL" pour les choisir)."""
-    if not FORMATION_DIR.is_dir():
-        return []
+    dirs = [name for name, is_dir in data_listdir(FORMATION_DIR) if is_dir and not name.startswith(".")]
     wanted = [x.strip() for x in os.environ.get("BLEB_FORMATION_EXPERTS", "").split(",") if x.strip()]
-    names = wanted or sorted(d.name for d in FORMATION_DIR.iterdir() if d.is_dir() and not d.name.startswith("."))
-    return [n for n in names if (FORMATION_DIR / n).is_dir()]
+    return [n for n in wanted if n in dirs] if wanted else sorted(dirs)
 
 
 def formation_cases(experts: list[str]) -> list[str]:
@@ -370,18 +387,18 @@ def formation_cases(experts: list[str]) -> list[str]:
     found = {}
     for e in experts:
         seen = set()
-        for f in sorted((FORMATION_DIR / e).iterdir()):
-            key = formation_key(f)
-            if f.is_file() and _SEG_FILE.search(f.name) and key not in seen:
+        for name, is_dir in data_listdir(FORMATION_DIR / e):
+            key = formation_key(name)
+            if not is_dir and _SEG_FILE.search(name) and key not in seen:
                 seen.add(key)
-                found.setdefault(key, []).append(str(f))
+                found.setdefault(key, []).append(str(FORMATION_DIR / e / name))
     return [files[0] for key, files in sorted(found.items()) if len(files) == 1]
 
 
 @st.cache_resource(show_spinner="Chargement de l'annotation…", max_entries=8)
 def build_formation(path: str) -> dict:
     """Annotation recadrée sur la segmentation (marge habituelle), pour la vue 3D."""
-    raw, aff, _ = read_volume(path)
+    raw, aff, _ = read_volume(data_file(path))
     ras, spacing, _ = to_ras(to_label_array(raw), aff)
     lo, hi = crop_bounds(ras > 0, CROP_MARGIN_VOX)
     crop = np.ascontiguousarray(ras[tuple(slice(x, y) for x, y in zip(lo, hi))])
@@ -407,8 +424,12 @@ def formation_page():
     if st.button("← Quitter la formation"):
         st.session_state["formation"] = False
         st.rerun()
-    experts = formation_experts()
-    cases = formation_cases(experts) if experts else []
+    try:
+        experts = formation_experts()
+        cases = formation_cases(experts) if experts else []
+    except FileNotFoundError as e:                         # UNCloud injoignable ou refus d'accès
+        st.error(f"Annotations de formation inaccessibles : {e}")
+        return
     if not cases:
         st.warning(f"Annotations de formation introuvables : le dossier `{FORMATION_DIR}` doit contenir un sous-dossier "
                    "par expert (par exemple `JB/` et `VL/`), avec ses segmentations (.nii.gz).")
@@ -692,6 +713,8 @@ def free_playlist(observer: str) -> list[str]:
 
 with st.sidebar:
     st.header("Session")
+    if REMOTE_DATA is not None:
+        st.caption(f"Images lues sur {REMOTE_DATA.describe()}.")
     observer = st.text_input("Identifiant de l'observateur").strip()
     if observer and not PLAYLIST_ARG:
         observer = observer.upper()          # mode étude : « jb » et « JB » désignent le même observateur
