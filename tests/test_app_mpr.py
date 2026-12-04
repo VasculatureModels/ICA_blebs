@@ -526,6 +526,27 @@ def test_study_mode_each_identifier_opens_its_own_playlist():
             assert seen == set(cases), (obs, seen)                 # uniquement les cas de son jeu
 
 
+def test_non_expert_identifiers_open_their_playlists_in_the_study_files():
+    """04/12/2026 : FA, LP, FB, AM sont des identifiants de l'étude (pas des identifiants libres) ; FA a le jeu de GG."""
+    sets = {"GG": ["C1__ICA_1", "G1__ICA_1"], "FA": ["C1__ICA_1", "G1__ICA_1"], "LP": ["C1__ICA_1", "L1__ICA_1"]}
+    with StudyWorkdir(sets) as w:
+        for typed, obs in (("fa", "FA"), ("LP", "LP")):
+            at = started_app(typed)
+            assert not any("hors étude" in x.value for x in at.sidebar.warning), [x.value for x in at.sidebar.warning]
+            assert "Cas 1 / 2" in phase(at)
+            answer(at, 0)
+            answer(at, 0)
+            assert any("Merci" in t.value for t in at.title)
+        rows = w.rows()                                            # journal de l'étude, pas notes_libres.csv
+        assert {r["observateur"] for r in rows} == {"FA", "LP"}
+        for obs in ("FA", "LP"):
+            seen = {Path(r["segmentation"]).name.split(".")[0].replace("_blebs", "") for r in rows if r["observateur"] == obs}
+            assert seen == set(sets[obs]), (obs, seen)
+        assert not (w.root / "sorties" / "notes_libres.csv").exists()
+        at = started_app("AM")                                     # jeu pas encore copié : message clair
+        assert any("introuvable" in e.value for e in at.error), [e.value for e in at.error]
+
+
 def test_reread_identifier_gg_r_keeps_gg_session_intact():
     """Relecture du 30/11/2026 : GG_R ouvre son propre jeu (un cas) ; la passation complète de GG reste intacte."""
     sets = {"JB": ["C1__ICA_1", "J1__ICA_1"], "GG": ["C1__ICA_1", "G1__ICA_1"], "VL": ["C1__ICA_1", "V1__ICA_1"],

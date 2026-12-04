@@ -2,3 +2,4 @@ streamlit
 nibabel
 pynrrd
 pyvista
+requests
