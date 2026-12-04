@@ -80,8 +80,10 @@ def test_jeux_fa_copie_gg_et_trois_jeux_disjoints():
         assert cas_du_jeu(o / "playlist_FA.txt") == set(m["communs"]) | set(m["gg"])
         assert lire(o / "playlist_FA.txt") == lire(t / "playlist_GG.txt")              # mêmes lignes, même ordre
         propres = {k: set(v) for k, v in info["propres"].items()}
-        assert {k: len(v) for k, v in propres.items()} == {"LP": 30, "FB": 34, "AM": 30}
-        assert propres["FB"] == m["libres"]                                          # FB : les 34 éligibles
+        assert {k: len(v) for k, v in propres.items()} == {"LP": 30, "FB": 30, "AM": 30}
+        assert propres["FB"] < m["libres"]                                           # FB : 30 des 34 éligibles
+        reste = m["libres"] - propres["FB"]                                          # les 4 autres : LP et AM, 2 et 2
+        assert len(reste & propres["LP"]) == 2 and len(reste & propres["AM"]) == 2
         assert not (propres["LP"] & propres["FB"] or propres["LP"] & propres["AM"] or propres["FB"] & propres["AM"])
         tous = set().union(*propres.values())
         assert not tous & m["deja"] and not tous & m["jamais"]                       # ni experts/formation, ni exclus
@@ -103,7 +105,7 @@ def test_les_plus_propres_d_abord_et_meme_melange_pour_chacun():
         assert info["disponibles_par_niveau"] == {0: 34, 1: 8, 2: 17, 3: 9, 4: 37}, info["disponibles_par_niveau"]
         assert sum(r["groupe"] == "jamais" for r in rows.values()) == 3
         assert rows["RCAN_99_164_S_0.4__ICA_1"]["niveau"] == "4"           # pire motif : autre anévrisme
-        assert info["propres_par_niveau"]["FB"] == {0: 34}
+        assert info["propres_par_niveau"]["FB"] == {0: 30}
         for niv in range(5):                                               # LP et AM : même mélange de niveaux
             n = [info["propres_par_niveau"][k].get(niv, 0) for k in ("LP", "AM")]
             assert max(n) - min(n) <= 1, (niv, n)
@@ -147,7 +149,7 @@ def test_motif_inconnu_ou_entrees_incoherentes_refuses():
     with tempfile.TemporaryDirectory() as t:
         t = Path(t); monde(t)
         try:
-            run(t, propres_par_lecteur={"FB": 34, "LP": 60, "AM": 30})
+            run(t, propres_par_lecteur={"FB": 30, "LP": 60, "AM": 30})
             raise AssertionError("trop de cas demandés acceptés")
         except T.TirageError as e:
             assert "nécessaires" in str(e)

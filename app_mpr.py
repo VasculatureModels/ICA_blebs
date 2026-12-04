@@ -153,7 +153,7 @@ OBSERVERS = {
     "GG_R": ("Guillaume Geffroy (relecture)", "playlist_GG_R.txt"),
     # Lecteurs non experts (04/12/2026, outils/tirer_jeux_non_experts.py) : FA a exactement le jeu de GG ; LP, FB et AM
     # ont les 20 cas communs de l'étude (comparaison experts / non-experts) + des cas propres jamais vus par aucun autre
-    # lecteur (entraînement du réseau de neurones) : 34 pour FB, 30 pour LP et AM. Mêmes fichiers de résultats que l'étude.
+    # lecteur (entraînement du réseau de neurones) : 30 chacun (50 cas par lecteur). Mêmes fichiers de résultats que l'étude.
     "FA": ("Florent Autrusseau", "playlist_FA.txt"),
     "LP": ("Louise Piecuch", "playlist_LP.txt"),
     "FB": ("Fakhrielddine Bader", "playlist_FB.txt"),

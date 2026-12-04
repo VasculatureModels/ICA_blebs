@@ -6,12 +6,14 @@ Historique : 04/12/2026, v1.0.0 (décision de F. Bader) : LP, FB, AM, 30 cas pro
             04/12/2026, v1.1.0 (décision de F. Bader, après le premier tirage) : FB prend les 34 éligibles jamais tirés
             (34 cas propres) ; LP et AM se partagent les suivants (30 chacun, même mélange de niveaux) ; noms complets
             de LP (Louise Piecuch) et AM (Adrien Marque).
+            04/12/2026, v1.2.0 (décision de F. Bader) : tous les lecteurs ont 50 cas. FB prend 30 des 34 éligibles
+            jamais tirés (tirés au hasard, graine) ; LP et AM se partagent le reste (les 4 éligibles restants d'abord).
 
 Jeux (50 cas chacun, au format de l'application) :
   - FA : exactement le jeu de GG (20 cas communs + les 30 cas propres de GG) ;
   - LP, FB, AM : les 20 cas COMMUNS de l'étude (ceux de JB, GG et VL, comparés entre experts et non-experts) + des cas
-    PROPRES, jamais vus par aucun autre lecteur (ni JB, GG, VL, ni les deux autres non-experts) : 34 pour FB, 30 pour
-    LP et AM (PROPRES) ; ces cas propres servent à l'entraînement du réseau de neurones, pas à la comparaison.
+    PROPRES, jamais vus par aucun autre lecteur (ni JB, GG, VL, ni les deux autres non-experts) : 30 chacun
+    (PROPRES) ; ces cas propres servent à l'entraînement du réseau de neurones, pas à la comparaison.
 
 Les 90 cas propres viennent de toute la cohorte (playlist_globale.txt, 218 cas), hors des 110 cas déjà tirés pour JB,
 GG et VL (donc hors des cas montrés en formation), en prenant les cas les plus « propres » d'abord (NIVEAUX) :
@@ -23,7 +25,8 @@ GG et VL (donc hors des cas montrés en formation), en prenant les cas les plus 
 Jamais tirés : segmentation qui ne correspond pas à l'image ; cas_exclus.txt (segmentation de l'anévrisme médiocre).
 Un cas a le niveau de son pire motif. Un motif inconnu arrête le tirage (à classer d'abord dans NIVEAUX).
 Dans un même niveau, l'ordre est tiré au hasard (graine). Les groupes de lecteurs (GROUPES) se servent l'un après
-l'autre : FB d'abord (les 34 cas les plus propres, c'est-à-dire les 34 éligibles jamais tirés), puis LP et AM ; dans
+l'autre : FB d'abord (30 des 34 éligibles jamais tirés, au hasard), puis LP et AM (les 4 éligibles restants, puis
+les niveaux suivants) ; dans
 un groupe, les cas sont distribués à tour de rôle (chaque cas au lecteur qui a le moins de cas de son niveau), pour
 que LP et AM aient le même mélange de niveaux.
 
@@ -56,11 +59,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tirer_jeux import TirageError, lire_paires  # noqa: E402
 
-VERSION = "tirer_jeux_non_experts_v1.1.0"
+VERSION = "tirer_jeux_non_experts_v1.2.0"
 GRAINE = 20261204
 EXPERTS = ("JB", "GG", "VL")
 LECTEURS = (("LP", "Louise Piecuch"), ("FB", "Fakhrielddine Bader"), ("AM", "Adrien Marque"))   # 20 communs + propres
-PROPRES = {"FB": 34, "LP": 30, "AM": 30}
+PROPRES = {"FB": 30, "LP": 30, "AM": 30}
 GROUPES = (("FB",), ("LP", "AM"))                                        # ordre de service, du plus propre au moins
 COPIES = (("FA", "Florent Autrusseau", "GG"),)                           # même jeu qu'un expert
 JAMAIS = None
