@@ -92,6 +92,8 @@ Historique :
     04/12/2026, Fakhrielddine Bader (demande de Romain) :
     - données d'entrée (images/, images_full/, formation/) lues sur UNCloud si elles ne sont pas en local (section
       [donnees] des secrets, donnees_distantes.py) : elles quittent le dépôt GitHub.
+    04/12/2026, Fakhrielddine Bader : identifiants des lecteurs non experts FA, LP, FB, AM (OBSERVERS), jeux tirés par
+    outils/tirer_jeux_non_experts.py.
 
 Décision par bleb en phase 2 : sans choix, un bleb pré-segmenté est gardé tel quel (« garde »). L'observateur peut
 le retoucher (« Retoucher » : pinceau et gomme sur ce bleb seul) ou le supprimer (« Supprimer » : il est rendu à
@@ -149,6 +151,13 @@ OBSERVERS = {
     # Relecture du 30/11/2026 : GG relit RCAN_01_010 (erreur de saisie signalée sur sa première lecture). Identifiant
     # distinct pour que cette session d'un seul cas ne remplace pas la passation complète de GG.
     "GG_R": ("Guillaume Geffroy (relecture)", "playlist_GG_R.txt"),
+    # Lecteurs non experts (04/12/2026, outils/tirer_jeux_non_experts.py) : FA a exactement le jeu de GG ; LP, FB et AM
+    # ont les 20 cas communs de l'étude (comparaison experts / non-experts) + des cas propres jamais vus par aucun autre
+    # lecteur (entraînement du réseau de neurones) : 34 pour FB, 30 pour LP et AM. Mêmes fichiers de résultats que l'étude.
+    "FA": ("Florent Autrusseau", "playlist_FA.txt"),
+    "LP": ("Louise Piecuch", "playlist_LP.txt"),
+    "FB": ("Fakhrielddine Bader", "playlist_FB.txt"),
+    "AM": ("Adrien Marque", "playlist_AM.txt"),
 }
 PLAYLIST_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_PLAYLIST_DIR", str(BASE_DIR)))))
 # Identifiants hors étude, en mode étude (décision du 20/11/2026), FREE_N_CASES cas tirés au hasard :
