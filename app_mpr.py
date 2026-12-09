@@ -158,6 +158,9 @@ OBSERVERS = {
     "LP": ("Louise Piecuch", "playlist_LP.txt"),
     "FB": ("Fakhrielddine Bader", "playlist_FB.txt"),
     "AM": ("Adrien Marque", "playlist_AM.txt"),
+    # Remplacement du 09/12/2026 : FA lit un cas neuf à la place d'un cas écarté. Identifiant distinct pour que
+    # cette session d'un seul cas ne remplace pas la passation complète de FA.
+    "FA_R": ("Florent Autrusseau (remplacement)", "playlist_FA_R.txt"),
 }
 PLAYLIST_DIR = Path(os.path.abspath(os.path.expanduser(os.environ.get("BLEB_PLAYLIST_DIR", str(BASE_DIR)))))
 # Identifiants hors étude, en mode étude (décision du 20/11/2026), FREE_N_CASES cas tirés au hasard :
