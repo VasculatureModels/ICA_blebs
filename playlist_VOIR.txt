@@ -1,0 +1,65 @@
+# Identifiant VOIR : cas EXCLUS de l'etude, a revoir (hors etude). Cree le 10/12/2026.
+# Source : cas_exclus_20261209.csv (sha256 ada8c689ffefa273...), lignes reprises de playlist_globale.txt. Un cas = deux lignes (phase 1, phase 2).
+# RCAN_01_031_S_0.4__ICA_1 : cas bizarre (lu par GG et FA ; remplacé pour FA par RCAN_01_347_S_0.4__ICA_1) (signale par Florent Autrusseau)
+images/RCAN_01_031_S_0.4__ICA_1.nii.gz ; images/RCAN_01_031_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_031_S_0.4__ICA_1.nii.gz ; images/RCAN_01_031_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_145_S_0.4__ICA_1 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_145_S_0.4__ICA_1.nii.gz ; images/RCAN_01_145_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_145_S_0.4__ICA_1.nii.gz ; images/RCAN_01_145_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_163_S_0.4__ICA_2 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_163_S_0.4__ICA_2.nii.gz ; images/RCAN_01_163_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_163_S_0.4__ICA_2.nii.gz ; images/RCAN_01_163_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_222_S_0.4__ICA_1 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_222_S_0.4__ICA_1.nii.gz ; images/RCAN_01_222_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_222_S_0.4__ICA_1.nii.gz ; images/RCAN_01_222_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_325_S_0.4__ICA_2 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_325_S_0.4__ICA_2.nii.gz ; images/RCAN_01_325_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_325_S_0.4__ICA_2.nii.gz ; images/RCAN_01_325_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_325_S_0.4__ICA_3 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_325_S_0.4__ICA_3.nii.gz ; images/RCAN_01_325_S_0.4__ICA_3.seg.nii.gz
+images/RCAN_01_325_S_0.4__ICA_3.nii.gz ; images/RCAN_01_325_S_0.4__ICA_3_blebs.seg.nii.gz
+# RCAN_01_339_S_0.4__ICA_2 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_339_S_0.4__ICA_2.nii.gz ; images/RCAN_01_339_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_339_S_0.4__ICA_2.nii.gz ; images/RCAN_01_339_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_350_S_0.4__ICA_2 : inutilisable (deux anévrismes proches ou gros anévrisme) (signale par Fakhrielddine Bader)
+images/RCAN_01_350_S_0.4__ICA_2.nii.gz ; images/RCAN_01_350_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_350_S_0.4__ICA_2.nii.gz ; images/RCAN_01_350_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_332_S_0.4__ICA_2 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1192 350 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_332_S_0.4__ICA_2.nii.gz ; images/RCAN_01_332_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_332_S_0.4__ICA_2.nii.gz ; images/RCAN_01_332_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_325_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1439 809 1 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_325_S_0.4__ICA_1.nii.gz ; images/RCAN_01_325_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_325_S_0.4__ICA_1.nii.gz ; images/RCAN_01_325_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_003_S_0.4__ICA_2 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1676 338 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_003_S_0.4__ICA_2.nii.gz ; images/RCAN_01_003_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_003_S_0.4__ICA_2.nii.gz ; images/RCAN_01_003_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_003_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1676 338 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_003_S_0.4__ICA_1.nii.gz ; images/RCAN_01_003_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_003_S_0.4__ICA_1.nii.gz ; images/RCAN_01_003_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_398_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1877 453 1 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_398_S_0.4__ICA_1.nii.gz ; images/RCAN_01_398_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_398_S_0.4__ICA_1.nii.gz ; images/RCAN_01_398_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_398_S_0.4__ICA_2 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 1877 453 1 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_398_S_0.4__ICA_2.nii.gz ; images/RCAN_01_398_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_398_S_0.4__ICA_2.nii.gz ; images/RCAN_01_398_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_339_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 20148 1333 1 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_339_S_0.4__ICA_1.nii.gz ; images/RCAN_01_339_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_339_S_0.4__ICA_1.nii.gz ; images/RCAN_01_339_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_325_S_0.4__ICA_4 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 331 121 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_325_S_0.4__ICA_4.nii.gz ; images/RCAN_01_325_S_0.4__ICA_4.seg.nii.gz
+images/RCAN_01_325_S_0.4__ICA_4.nii.gz ; images/RCAN_01_325_S_0.4__ICA_4_blebs.seg.nii.gz
+# RCAN_01_163_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 366 292 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_163_S_0.4__ICA_1.nii.gz ; images/RCAN_01_163_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_163_S_0.4__ICA_1.nii.gz ; images/RCAN_01_163_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_350_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 4016 373 2 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_350_S_0.4__ICA_1.nii.gz ; images/RCAN_01_350_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_350_S_0.4__ICA_1.nii.gz ; images/RCAN_01_350_S_0.4__ICA_1_blebs.seg.nii.gz
+# RCAN_01_222_S_0.4__ICA_3 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 447 169 111 voxels ; lu par AM) (signale par Fakhrielddine Bader)
+images/RCAN_01_222_S_0.4__ICA_3.nii.gz ; images/RCAN_01_222_S_0.4__ICA_3.seg.nii.gz
+images/RCAN_01_222_S_0.4__ICA_3.nii.gz ; images/RCAN_01_222_S_0.4__ICA_3_blebs.seg.nii.gz
+# RCAN_01_222_S_0.4__ICA_2 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 447 169 111 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_222_S_0.4__ICA_2.nii.gz ; images/RCAN_01_222_S_0.4__ICA_2.seg.nii.gz
+images/RCAN_01_222_S_0.4__ICA_2.nii.gz ; images/RCAN_01_222_S_0.4__ICA_2_blebs.seg.nii.gz
+# RCAN_01_332_S_0.4__ICA_1 : plusieurs anévrismes dans la découpe (règle : un seul anévrisme par découpe ; morceaux 952 352 voxels ; lu par LP) (signale par Fakhrielddine Bader)
+images/RCAN_01_332_S_0.4__ICA_1.nii.gz ; images/RCAN_01_332_S_0.4__ICA_1.seg.nii.gz
+images/RCAN_01_332_S_0.4__ICA_1.nii.gz ; images/RCAN_01_332_S_0.4__ICA_1_blebs.seg.nii.gz
